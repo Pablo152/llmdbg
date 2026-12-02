@@ -1,0 +1,21 @@
+[package]
+name = "ldb-sys"
+description = "Shell: raw Linux x86-64 system calls for the debugger (the only crate with unsafe code)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No dependencies at all (PRD decision D1): the libc symbols this crate needs are declared
+# by hand in `src/ffi.rs`; the Rust standard library already links glibc.
+[dependencies]
+
+# This crate does NOT inherit the workspace lints: the workspace forbids `unsafe` (the
+# core rule), and this is the one crate allowed to contain it (PRD section 7.2). Every
+# other lint stays at its default. Each `unsafe` block carries a `// SAFETY:` comment,
+# which clippy checks through `undocumented_unsafe_blocks`.
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

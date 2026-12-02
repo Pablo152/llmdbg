@@ -1,0 +1,5 @@
+/target/
+/tools/aeneas/
+/tools/*.log
+/proofs/.lake/
+*.llbc

@@ -1,0 +1,5 @@
+# Commits of the verification tools this repository is checked against.
+# tools/build-aeneas.sh builds them under tools/aeneas (not tracked).
+aeneas bdd300bddcc9704c6c46273d38478ed30af1c5f3
+charon c15e066e00d7e4968a743d5095aa8e14e5a7c530
+ocaml  5.3.0

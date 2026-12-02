@@ -1,0 +1,21 @@
+[package]
+name = "ldb-expr"
+description = "Verified core: DWARF expression decoder and request/reply evaluator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+
+# Tests only: find expressions in real binaries (oracle, end-to-end tests).
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+ldb-dwarf = { path = "../ldb-dwarf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

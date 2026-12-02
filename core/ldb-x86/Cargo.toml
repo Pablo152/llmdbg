@@ -1,0 +1,20 @@
+[package]
+name = "ldb-x86"
+description = "Verified core: x86-64 instruction length decoder and control-flow classifier"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+
+# Tests only: find executable sections in real binaries.
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

@@ -1,0 +1,12 @@
+[package]
+name = "ldb-bytes"
+description = "Verified core: byte cursors and LEB128"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No dependencies, by rule (PRD section 7.3).
+[dependencies]
+
+[lints]
+workspace = true

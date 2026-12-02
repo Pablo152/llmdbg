@@ -1,0 +1,18 @@
+[package]
+name = "ldb-target"
+description = "Shell: ptrace backend controlling one Linux x86-64 process (all-stop)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ldb-sys = { path = "../ldb-sys" }
+ldb-x86 = { path = "../../core/ldb-x86" }
+
+[dev-dependencies]
+ldb-elf = { path = "../../core/ldb-elf" }
+
+# Inherits the workspace lints, including `unsafe_code = "forbid"`: all unsafe code of the
+# shell lives in ldb-sys.
+[lints]
+workspace = true

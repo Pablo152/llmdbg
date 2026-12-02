@@ -1,0 +1,20 @@
+[package]
+name = "ldb-cfi"
+description = "Verified core: call-frame information (.eh_frame, .debug_frame, .eh_frame_hdr)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+
+# Tests locate the frame sections in real binaries with the ELF parser.
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

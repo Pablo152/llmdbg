@@ -1,0 +1,23 @@
+[package]
+name = "ldb-unwind"
+description = "Verified core: x86-64 stack unwinder as a request/reply state machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+ldb-cfi = { path = "../ldb-cfi" }
+ldb-expr = { path = "../ldb-expr" }
+ldb-x86 = { path = "../ldb-x86" }
+
+# Tests only: find the frame sections in real binaries (end-to-end oracle).
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

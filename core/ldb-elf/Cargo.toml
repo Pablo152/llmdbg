@@ -1,0 +1,17 @@
+[package]
+name = "ldb-elf"
+description = "Verified core: ELF64 little-endian parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run, so ldb_bytes is shared, not copied. Charon
+# options live there (a virtual workspace has no [package.metadata.charon]).

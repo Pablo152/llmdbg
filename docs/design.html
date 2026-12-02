@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmdbg design review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column of 68ch; figures, tables and code may run wider, each in its own scroller.
+   Two semantic hues carry the central split of the design: verified and unverified. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #17212c;
+  --muted: #5a6775;
+  --rule: #d8dde4;
+  --accent: #0b6791;
+  --verified: #1c7448;
+  --verified-bg: #e6f3ec;
+  --unverified: #96560a;
+  --unverified-bg: #f8eedc;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #10151b;
+    --surface: #18202a;
+    --ink: #e3e8ee;
+    --muted: #95a2b0;
+    --rule: #2b3643;
+    --accent: #62bbe2;
+    --verified: #62c690;
+    --verified-bg: #16301f;
+    --unverified: #e2a650;
+    --unverified-bg: #33260f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10151b;
+  --surface: #18202a;
+  --ink: #e3e8ee;
+  --muted: #95a2b0;
+  --rule: #2b3643;
+  --accent: #62bbe2;
+  --verified: #62c690;
+  --verified-bg: #16301f;
+  --unverified: #e2a650;
+  --unverified-bg: #33260f;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+}
+main {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 40px 20px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+}
+header { display: flex; flex-direction: column; gap: 10px; }
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 38px; }
+h2 { font-size: 25px; }
+h3 { font-size: 18px; font-family: var(--font-body); }
+p, ul, ol { margin: 0; max-width: 68ch; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 6px; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.lede { font-size: 18px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, pre { font-family: var(--font-mono); font-size: 13.5px; }
+code { background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; }
+pre {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  padding: 14px 16px;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+pre code { background: none; border: 0; padding: 0; }
+.c { color: var(--muted); }
+.scroll { overflow-x: auto; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 620px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; font-size: 13px; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.id { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; color: var(--muted); }
+.tag {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.tag.v { color: var(--verified); background: var(--verified-bg); }
+.tag.u { color: var(--unverified); background: var(--unverified-bg); }
+.shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.shift { background: var(--surface); border: 1px solid var(--rule); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.shift .from { color: var(--muted); font-size: 14px; }
+.note {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--unverified);
+  padding: 12px 16px;
+  max-width: 76ch;
+}
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+figure .scroll { background: var(--surface); border: 1px solid var(--rule); padding: 12px; }
+figure svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); }
+figcaption { font-size: 14px; color: var(--muted); max-width: 76ch; }
+svg text { font-family: var(--font-body); fill: currentColor; }
+svg .t { font-size: 13px; font-weight: 600; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .lbl { font-size: 11.5px; fill: var(--muted); }
+svg .box { fill: var(--bg); stroke: currentColor; stroke-width: 1; }
+svg .frame { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+svg .zv { fill: var(--verified-bg); stroke: var(--verified); stroke-width: 1.5; }
+svg .zu { fill: var(--unverified-bg); stroke: var(--unverified); stroke-width: 1.5; }
+svg .zvt { fill: var(--verified); font-size: 13px; font-weight: 600; }
+svg .zut { fill: var(--unverified); font-size: 13px; font-weight: 600; }
+svg .inner { fill: var(--surface); stroke: var(--rule); stroke-width: 1; }
+svg .ar { stroke: currentColor; stroke-width: 1.3; fill: none; }
+svg .ah { fill: currentColor; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="kicker">Design review · draft · 2 December 2026 · full requirements in docs/PRD.md</div>
+  <h1>llmdbg: a binary debugger operated by an LLM</h1>
+  <p class="lede">A debugger written from scratch in Rust whose only operator is an LLM agent. Its logic sits in a pure core that Aeneas translates to Lean for proof. A small unverified shell makes the system calls. The targets are large: V8's <code>d8</code> with full debug info, and Linux kernel subsystems in a virtual machine that the debugger runs itself, on its own KVM hypervisor.</p>
+</header>
+
+<section id="decisions">
+  <h2>Decisions</h2>
+  <p>Settled on 2 December 2026. D2 departs from the default I proposed, and the design below now reflects it.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>ID</th><th>Decision</th><th>Outcome</th></tr></thead>
+    <tbody>
+      <tr><td class="id">D1</td><td>Dependency policy</td><td>The core has no dependencies. The shell uses only raw system call bindings.</td></tr>
+      <tr><td class="id">D2</td><td>How we reach a guest kernel</td><td><strong>Our own hypervisor on KVM.</strong> No QEMU and no remote stub. The debugger owns the guest.</td></tr>
+      <tr><td class="id">D3</td><td>Existing debuggers as test oracles and evaluation baseline</td><td>Allowed in tests and evaluation. Never shipped, never called at run time.</td></tr>
+      <tr><td class="id">D4</td><td>Proof ambition</td><td>No panics and termination proven for every core crate. Stronger proofs on the listed modules.</td></tr>
+      <tr><td class="id">D5</td><td>Stripped binaries</td><td>Out of scope until experiments work on binaries with debug info.</td></tr>
+      <tr><td class="id">D6</td><td>Primary workload</td><td>Vulnerability research and crash triage.</td></tr>
+      <tr><td class="id">D7</td><td>Name</td><td><code>llmdbg</code>, with <code>ldb</code> as the client and <code>ldbd</code> as the daemon.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="shifts">
+  <h2>What changes when the operator is a model</h2>
+  <div class="shifts">
+    <div class="shift">
+      <h3>Experiments replace stepping</h3>
+      <p class="from">Existing debuggers assume stepping is cheap. For a model, every step is a round trip of seconds and tokens.</p>
+      <p>One call names the probes, the values to capture and the stop condition. The debugger runs the target and returns one aggregated table.</p>
+    </div>
+    <div class="shift">
+      <h3>Every response has a budget</h3>
+      <p class="from">A 200-frame backtrace or a dumped struct can fill the context window.</p>
+      <p>The caller passes a token budget. The debugger elides and summarises to fit, and returns a handle for the rest.</p>
+    </div>
+    <div class="shift">
+      <h3>The session outlives the context</h3>
+      <p class="from">Context gets compacted, and a subagent starts with nothing.</p>
+      <p>The daemon holds the target and a journal of commands, findings and notes. A new agent reads the journal and continues.</p>
+    </div>
+  </div>
+  <p>Two further rules follow. All threads are stopped whenever a command returns, so the agent never reasons about a moving target. Every command has a deadline, so a hung target cannot hang a tool call.</p>
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 960 510" role="img" aria-label="The agent runs the ldb client, which talks to the ldbd daemon. Inside the daemon an unverified shell answers requests from a verified pure core and drives three kinds of target: a Linux process, a guest kernel in our own hypervisor, and a recording.">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="ah"/>
+        </marker>
+      </defs>
+
+      <rect class="box" x="40" y="20" width="280" height="60"/>
+      <text class="t" x="56" y="45">LLM agent</text>
+      <text class="s" x="56" y="63">Claude Code first, any harness with a shell</text>
+
+      <rect class="box" x="400" y="20" width="200" height="60"/>
+      <text class="t" x="416" y="45">ldb client</text>
+      <text class="s" x="416" y="63">stateless, text or JSON</text>
+
+      <rect class="box" x="700" y="20" width="220" height="60"/>
+      <text class="t" x="716" y="45">Session journal</text>
+      <text class="s" x="716" y="63">commands, findings, notes</text>
+
+      <line class="ar" x1="320" y1="50" x2="398" y2="50" marker-end="url(#arrow)"/>
+      <text class="lbl" x="360" y="42" text-anchor="middle">runs</text>
+
+      <line class="ar" x1="500" y1="80" x2="500" y2="110" marker-end="url(#arrow)"/>
+      <text class="lbl" x="510" y="100">calls over a local socket</text>
+
+      <line class="ar" x1="810" y1="112" x2="810" y2="82" marker-end="url(#arrow)"/>
+      <text class="lbl" x="820" y="100">appends</text>
+
+      <rect class="frame" x="20" y="112" width="920" height="268"/>
+      <text class="t" x="36" y="136">ldbd daemon, one per debug session</text>
+
+      <rect class="zu" x="40" y="150" width="360" height="210"/>
+      <text class="zut" x="56" y="173">Shell: unverified, kept small</text>
+      <rect class="inner" x="56" y="186" width="328" height="40"/>
+      <text class="s" x="68" y="211">System calls: ptrace, KVM, counters, memory maps</text>
+      <rect class="inner" x="56" y="238" width="328" height="40"/>
+      <text class="s" x="68" y="263">Threads, sockets, files, on-disk index cache</text>
+      <rect class="inner" x="56" y="290" width="328" height="40"/>
+      <text class="s" x="68" y="315">Target backends</text>
+
+      <rect class="zv" x="480" y="150" width="440" height="210"/>
+      <text class="zvt" x="496" y="173">Core: verified, pure, no I/O</text>
+      <rect class="inner" x="496" y="186" width="128" height="40"/>
+      <text class="s" x="508" y="211">ELF, inflate</text>
+      <rect class="inner" x="636" y="186" width="128" height="40"/>
+      <text class="s" x="648" y="211">DWARF, BTF</text>
+      <rect class="inner" x="776" y="186" width="128" height="40"/>
+      <text class="s" x="788" y="211">x86-64 decoder</text>
+      <rect class="inner" x="496" y="238" width="128" height="40"/>
+      <text class="s" x="508" y="263">Unwinder</text>
+      <rect class="inner" x="636" y="238" width="128" height="40"/>
+      <text class="s" x="648" y="263">Breakpoints, stops</text>
+      <rect class="inner" x="776" y="238" width="128" height="40"/>
+      <text class="s" x="788" y="263">Probe engine</text>
+      <rect class="inner" x="496" y="290" width="128" height="40"/>
+      <text class="s" x="508" y="315">Value formatter</text>
+      <rect class="inner" x="636" y="290" width="128" height="40"/>
+      <text class="s" x="648" y="315">Trace index, time</text>
+      <rect class="inner" x="776" y="290" width="128" height="40"/>
+      <text class="s" x="788" y="315">Guest machine model</text>
+
+      <line class="ar" x1="480" y1="220" x2="402" y2="220" marker-end="url(#arrow)"/>
+      <text class="lbl" x="440" y="212" text-anchor="middle">request</text>
+      <line class="ar" x1="400" y1="296" x2="478" y2="296" marker-end="url(#arrow)"/>
+      <text class="lbl" x="440" y="288" text-anchor="middle">reply</text>
+
+      <line class="ar" x1="140" y1="360" x2="140" y2="430" marker-end="url(#arrow)"/>
+      <text class="lbl" x="132" y="410" text-anchor="end">ptrace</text>
+      <line class="ar" x1="340" y1="360" x2="340" y2="430" marker-end="url(#arrow)"/>
+      <text class="lbl" x="332" y="410" text-anchor="end">KVM calls</text>
+      <polyline class="ar" points="385,360 385,402 580,402 580,430" marker-end="url(#arrow)"/>
+      <text class="lbl" x="590" y="420">reads and writes</text>
+
+      <rect class="box" x="40" y="432" width="200" height="58"/>
+      <text class="t" x="56" y="456">Linux process</text>
+      <text class="s" x="56" y="474">d8 and other userspace</text>
+      <rect class="box" x="260" y="432" width="200" height="58"/>
+      <text class="t" x="276" y="456">Guest kernel</text>
+      <text class="s" x="276" y="474">in our own KVM hypervisor</text>
+      <rect class="box" x="480" y="432" width="200" height="58"/>
+      <text class="t" x="496" y="456">Recording</text>
+      <text class="s" x="496" y="474">trace file on disk</text>
+    </svg>
+    </div>
+    <figcaption>The core never touches a target. It returns a request such as "read 64 bytes at this address" and is resumed with the shell's reply. That keeps system calls, threads and <code>unsafe</code> out of everything Aeneas has to translate.</figcaption>
+  </figure>
+
+  <h3>Why the core is written as request and reply</h3>
+  <p>Aeneas translates a subset of safe Rust. It does not yet handle <code>unsafe</code> or concurrency. A debugger is mostly interpretation of bytes: debug info, instructions, stack frames, probe conditions. All of that can be pure functions over byte slices and a state value. The shell supplies the bytes. Parallel indexing of a multi-gigabyte binary is the shell calling pure core functions from many threads.</p>
+
+  <h3>Rules for core code</h3>
+  <ul>
+    <li>No <code>unsafe</code>, no threads, no external crates.</li>
+    <li>No <code>return</code> inside nested loops, and no <code>break</code> or <code>continue</code> to an outer loop. Aeneas lists this as unsupported today.</li>
+    <li>No generic instantiated with a mutable reference. Also listed as unsupported.</li>
+    <li>No trait objects and no interior mutability. This is our own conservative rule; I have not confirmed what Aeneas accepts here.</li>
+    <li>Every core crate must translate to Lean in CI on every commit, from the first commit.</li>
+  </ul>
+</section>
+
+<section id="interface">
+  <h2>What the agent types</h2>
+  <p>The syntax below is a sketch for review. None of it runs yet, and the output is illustrative.</p>
+<pre><code><span class="c"># Open a target. The daemon starts and indexes symbols, cached by build ID.</span>
+$ ldb open ./d8 -- --allow-natives-syntax poc.js
+session s1 · d8 · 41,208 units indexed (cache hit) · not started
+
+<span class="c"># Run with a deadline. The call returns when the target stops or the deadline passes.</span>
+$ ldb run --until crash --deadline 30s
+stop e7 · SIGSEGV at 0x55d0c41a2f10 · thread t1
+  v8::internal::JSArray::SetLength +0x40  (objects/js-array.cc:112)
+  fault address 0x2a1800000008 (unmapped)
+
+<span class="c"># A bounded backtrace. Repeated and runtime frames are collapsed.</span>
+$ ldb bt --budget 400
+f0  JSArray::SetLength(array=v12, new_length=4294967295)   js-array.cc:112
+f1  Runtime_ArraySetLength(args=v13)                        runtime-array.cc:88
+f2  [generated code ×3]
+f3  Execution::Call(...)                                    execution.cc:504
+… 31 more frames · ldb more h3
+
+<span class="c"># One experiment instead of fifty steps.</span>
+$ ldb experiment --restart --deadline 60s '
+    probe at v8::internal::Factory::NewJSArray
+      capture length, capacity, elements_kind
+      where capacity > 1024
+    stop after 50 hits or crash'
+probe p1 · 50 hits · 3 distinct call paths
+  capacity       min 1025   median 4096   max 4294967295 (1 hit, #37)
+  elements_kind  PACKED_SMI ×44   HOLEY_DOUBLE ×6
+  hit #37 path: ArrayPrototypeSplice → … → NewJSArray  · ldb more h4
+
+<span class="c"># With a recording, time is a parameter.</span>
+$ ldb when 'write 0x2a1800041230 size 8' --before e7 --last 1
+event e5 · t1 · Heap::RightTrimArray +0x9c  (heap/heap.cc:3310) · old 0x40 → new 0xffffffff
+
+<span class="c"># Leave a note for whoever picks the session up next.</span>
+$ ldb note "length field is overwritten in RightTrimArray before the SetLength crash"</code></pre>
+  <p>Every response ends with a status line giving the target state and, on a recording, the position in time. Every thread, frame, value, probe and event has an identifier that stays valid for the session.</p>
+</section>
+
+<section id="verification">
+  <h2>What gets proven</h2>
+  <p>Charon turns each core crate into an intermediate form. Aeneas turns that into Lean definitions. The proofs sit beside them and are checked in CI. Both tools are pinned to commits.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Level</th><th>Claim</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td class="id">L1</td><td>Total on every input: no panic, no out-of-bounds access, no overflow, always terminates.</td><td>Every core crate. This matters most for parsers, since the binary under study may be hostile.</td></tr>
+      <tr><td class="id">L2</td><td>Stated invariants and round trips hold.</td><td>LEB128 encode and decode. Breakpoint insert then remove restores memory exactly. Index structures. Inflate against a Lean model.</td></tr>
+      <tr><td class="id">L3</td><td>Behaviour matches a Lean specification we write.</td><td>The call-frame rule interpreter, the DWARF expression evaluator, and one unwinder step.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <p><strong>What the proofs do not cover.</strong> The shell and the V8 and kernel knowledge layers are unverified. DWARF has no formal definition, so L3 means the code matches our reading of the standard. The trusted base is rustc, Charon, Aeneas, Lean's kernel and our specifications. Charon describes itself as beta and lists a known unsoundness issue.</p>
+  </div>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Crate</th><th>Half</th><th>Contents</th><th>Proof target</th></tr></thead>
+    <tbody>
+      <tr><td class="id">ldb-bytes</td><td><span class="tag v">verified</span></td><td>Cursors, endian readers, LEB128</td><td>L2</td></tr>
+      <tr><td class="id">ldb-elf</td><td><span class="tag v">verified</span></td><td>ELF64 parser</td><td>L1</td></tr>
+      <tr><td class="id">ldb-inflate</td><td><span class="tag v">verified</span></td><td>zlib decompression for compressed debug sections</td><td>L2</td></tr>
+      <tr><td class="id">ldb-dwarf</td><td><span class="tag v">verified</span></td><td>Units, entries, line programs, call-frame info, expression evaluator</td><td>L1, with L3 on the two interpreters</td></tr>
+      <tr><td class="id">ldb-btf</td><td><span class="tag v">verified</span></td><td>Kernel type format parser</td><td>L1</td></tr>
+      <tr><td class="id">ldb-x86</td><td><span class="tag v">verified</span></td><td>Instruction decoder: length and control flow first, operand text later</td><td>L1</td></tr>
+      <tr><td class="id">ldb-unwind</td><td><span class="tag v">verified</span></td><td>Unwinder over registers and a memory oracle</td><td>L3 on one step</td></tr>
+      <tr><td class="id">ldb-ctl</td><td><span class="tag v">verified</span></td><td>Breakpoint table, stop events, thread model</td><td>L2</td></tr>
+      <tr><td class="id">ldb-probe</td><td><span class="tag v">verified</span></td><td>Expression language, experiments, aggregation</td><td>L1</td></tr>
+      <tr><td class="id">ldb-fmt</td><td><span class="tag v">verified</span></td><td>Typed value rendering under a budget</td><td>L2: output never exceeds the budget</td></tr>
+      <tr><td class="id">ldb-trace</td><td><span class="tag v">verified</span></td><td>Recording format, index, time queries</td><td>L2</td></tr>
+      <tr><td class="id">ldb-vm</td><td><span class="tag v">verified</span></td><td>Guest page-table walker, Linux boot parameters, device models (serial, virtio queues), snapshot format</td><td>L1. The guest controls device input, so this matters as much as the parsers.</td></tr>
+      <tr><td class="id">ldb-kvm</td><td><span class="tag u">unverified</span></td><td>KVM calls, guest memory mapping, virtual CPU run loop</td><td>none</td></tr>
+      <tr><td class="id">ldb-sys</td><td><span class="tag u">unverified</span></td><td>Raw system calls. The only crate with <code>unsafe</code>.</td><td>none</td></tr>
+      <tr><td class="id">ldb-target</td><td><span class="tag u">unverified</span></td><td>Backends: ptrace process, virtual machine, recording</td><td>none</td></tr>
+      <tr><td class="id">ldbd, ldb</td><td><span class="tag u">unverified</span></td><td>Daemon, journal, caches, client</td><td>none</td></tr>
+      <tr><td class="id">ldb-v8, ldb-linux</td><td><span class="tag u">unverified</span></td><td>Target knowledge layers</td><td>none</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="time">
+  <h2>Time</h2>
+  <p>Deterministic replay is what turns debugging into querying. It is also the hardest part to build from scratch, so it arrives in tiers.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Tier</th><th>Mechanism</th><th>Deterministic</th><th>Milestone</th></tr></thead>
+    <tbody>
+      <tr><td class="id">T0</td><td>Live process only.</td><td>No</td><td>M2</td></tr>
+      <tr><td class="id">T1</td><td>Checkpoints made by forking the stopped process.</td><td>No</td><td>M4</td></tr>
+      <tr><td class="id">T2</td><td>Record and replay. Record system call results, signals and timing instructions. Run one thread at a time. Place asynchronous events with a hardware counter of retired branches.</td><td>Yes</td><td>M4</td></tr>
+      <tr><td class="id">T3</td><td>Whole-guest snapshots in our hypervisor, incremental through dirty-page tracking.</td><td>No</td><td>M5</td></tr>
+      <tr><td class="id">T4</td><td>Deterministic guest replay: one virtual CPU, all device input owned and logged by us, interrupts placed by a counter.</td><td>Yes</td><td>After M6, unscheduled</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <p><strong>Checked on this machine.</strong> Under WSL2 on the Ryzen 9 9950X3D, hardware counters for instructions, branches and retired conditional branches open and count. I have not tested whether counter-overflow interrupts land precisely enough for replay under this hypervisor. A short spike settles that before T2 is designed in detail. If it fails, T2 needs a bare-metal Linux host.</p>
+  </div>
+</section>
+
+<section id="targets">
+  <h2>The two hard targets</h2>
+  <h3>V8 and d8</h3>
+  <ul>
+    <li>Debug info runs to gigabytes. The index is built in parallel by unit, cached on disk by build ID, and parsed lazily below the index. Split DWARF is supported.</li>
+    <li>Generated code has no debug info. A V8 layer, keyed by V8 version, recognises its frames and decodes tagged values, compressed pointers and heap objects.</li>
+    <li>This machine has 19 GB of memory, which is tight for building and indexing V8 with debug info. The WSL limit may need raising.</li>
+  </ul>
+  <h3>Linux kernel subsystems</h3>
+  <p>The kernel runs in our own hypervisor on KVM. The debugger and the machine are one program, so guest memory is mapped into the debugger and no stub or in-guest agent is involved.</p>
+  <ul>
+    <li>It boots an unmodified kernel image with an initramfs through the Linux boot protocol. Devices are the minimum to reach a shell: a serial console first, then virtio block and network.</li>
+    <li>Guest virtual addresses are translated by walking the guest's page tables in the verified core.</li>
+    <li>Breakpoints and single-step use KVM's guest debug support. Watchpoints on large ranges write-protect guest pages, so they are not limited to the four debug registers.</li>
+    <li>A snapshot is guest memory, virtual CPU state and our own device state. Since we wrote every device, nothing is hidden from the snapshot.</li>
+    <li>The agent can type into the guest's serial console through the debugger, to run a reproducer.</li>
+    <li>Types come from DWARF or from BTF, which is far smaller. The expression language gets iterators for kernel lists, red-black trees and xarrays, plus address randomisation, per-CPU data and module symbols.</li>
+    <li>It is not a general-purpose hypervisor: Linux guests only, no migration, no passthrough.</li>
+  </ul>
+</section>
+
+<section id="milestones">
+  <h2>Milestones</h2>
+  <p>Order and exit criteria. I have not put dates on these: the first milestone will give a measured pace for both code and proofs.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Milestone</th><th>Scope</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td class="id">M0</td><td>Rust, Lean, pinned Charon and Aeneas, workspace, translation and proof checking in CI.</td><td>LEB128 is translated and proven at L2.</td></tr>
+      <tr><td class="id">M1</td><td>ELF, DWARF, inflate, symbol index, instruction length decoder.</td><td>Symbol, line and type queries work on <code>d8</code> and <code>vmlinux</code> within the size and time targets.</td></tr>
+      <tr><td class="id">M2</td><td>ptrace backend, breakpoints, unwinding, values, daemon and client.</td><td>A backtrace with arguments at a <code>d8</code> crash fits the budget.</td></tr>
+      <tr><td class="id">M3</td><td>Probe engine, aggregation, journal, parallel readers.</td><td>An agent solves the seeded bug set without single-stepping.</td></tr>
+      <tr><td class="id">M4</td><td>Checkpoints, then record and replay.</td><td>"Last write to this address" is answered on a recorded <code>d8</code> run.</td></tr>
+      <tr><td class="id">M5a</td><td>Hypervisor: KVM backend, boot protocol, serial console, initramfs.</td><td>An unmodified kernel boots to a shell on the serial console.</td></tr>
+      <tr><td class="id">M5b</td><td>Kernel debugging: guest memory and registers, page-table walk, breakpoints, kernel symbols.</td><td>A breakpoint and a structure walk work in a chosen subsystem.</td></tr>
+      <tr><td class="id">M5c</td><td>Guest state: snapshots, dirty-page tracking, page-protection watchpoints, virtio block and network.</td><td>A restored snapshot reaches the same breakpoint again.</td></tr>
+      <tr><td class="id">M6</td><td>V8 and kernel knowledge layers.</td><td>Heap objects and generated-code frames are readable in <code>d8</code>.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The tool is useful from M2. M3 is where it stops resembling existing debuggers.</p>
+</section>
+
+<section id="measure">
+  <h2>How we know it works</h2>
+  <p>A fixed set of seeded bugs with known root causes, in <code>d8</code>-sized and kernel targets. An agent gets the binary and a symptom. We record solve rate, tool calls and tokens per solved task, and how often a response hit its budget. If D3 allows, the same agent with a conventional debugger is the comparison.</p>
+  <p>Proposed performance targets, none measured yet: cold index of a debug <code>d8</code> under 60 s on 32 threads, warm open under 1 s, indexing under 4 GB of memory, non-run commands under 100 ms at the median, default responses at most 1,500 tokens.</p>
+</section>
+
+<section id="risks">
+  <h2>Risks</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Risk</th><th>Response</th></tr></thead>
+    <tbody>
+      <tr><td>Scope. A DWARF reader, an instruction decoder and record/replay are each large when written from scratch.</td><td>Strict milestone order. M2 is useful alone.</td></tr>
+      <tr><td>Charon or Aeneas changes, or rejects code we need.</td><td>Translation runs in CI from the first commit. Versions are pinned. Core code stays plain.</td></tr>
+      <tr><td>Proof effort grows faster than code.</td><td>L1 everywhere first. L3 only on the three listed pieces.</td></tr>
+      <tr><td>Replay needs precise counter interrupts that WSL2 may not provide.</td><td>Spike before M4. Fall back to a bare-metal host.</td></tr>
+      <tr><td>Our own hypervisor is a second large project.</td><td>It starts after userspace debugging is useful (M3). Scope is fixed to Linux guests and three devices.</td></tr>
+      <tr><td>KVM here is nested under WSL2, so guest debug features or speed may differ from bare metal.</td><td>Check each KVM feature we rely on at the start of M5a.</td></tr>
+      <tr><td>Some binaries compress debug sections with zstd.</td><td>zlib first. Require uncompressed sections or add zstd later.</td></tr>
+      <tr><td>V8 internals change with every release.</td><td>Key the layer by version. Derive layouts from debug info where possible.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="host">
+  <h2>This machine</h2>
+  <p>Checked today: WSL2 on kernel 6.18, AMD Ryzen 9 9950X3D with 32 threads, 19 GB of memory, ptrace unrestricted. Rust, Lean and Nix are not installed. M0 starts by installing them.</p>
+  <p>KVM, nested under WSL2: creating a virtual machine and a virtual CPU succeeds, and it reports guest debug, read-only memory slots, dirty-page tracking and an in-kernel interrupt controller. No guest has been run yet. QEMU is installed and stays available as a test oracle under D3.</p>
+</section>
+
+</main>
+</body>
+</html>

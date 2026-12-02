@@ -1,0 +1,19 @@
+[package]
+name = "ldb-symbols"
+description = "Verified core: per-unit symbol index records, address and name lookups over sorted record tables"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+ldb-elf = { path = "../ldb-elf" }
+ldb-dwarf = { path = "../ldb-dwarf" }
+ldb-line = { path = "../ldb-line" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

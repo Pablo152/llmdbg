@@ -1,0 +1,21 @@
+[package]
+name = "ldb-dwarf"
+description = "Verified core: DWARF 4 and 5 debugging information entries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3).
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+
+# Tests locate sections in real object files with the ELF parser.
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run, so ldb_bytes is shared, not copied. Charon
+# options live there (a virtual workspace has no [package.metadata.charon]).
