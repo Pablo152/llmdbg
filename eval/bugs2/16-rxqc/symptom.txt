@@ -1,0 +1,69 @@
+rxqc: self-check fails for station HOLM, reports interruptions that did not happen
+==================================================================================
+
+We run rxqc on the receiver logs of our GNSS reference stations before they
+go into the archive. It reads one XRB log per station, prints a quality
+report per station (completeness, tracking interruptions, slips, multipath,
+signal strength, receiver health), a network summary, and finally compares
+the number of observations it read with the session summary that the
+receiver itself writes at the end of every log.
+
+For the 2-hour session of 2026-04-28 the self-check fails for HOLM, and only
+for HOLM.
+
+Command (from this directory):
+
+    ./build.sh
+    ./build/rxqc -c data/network.conf data/*.xrb
+
+What we get (excerpts; nothing is printed on stderr, exit status 1):
+
+    Station HOLM  10917M001
+      Receiver     XR-3  #3307141  firmware 4.12.2
+      ...
+      Epochs       240 of 240 (100.0 %)
+      ...
+      System  Sats     Obs  Slips  Intr    MP1    MP2  Mean C/N0 (dB-Hz)
+      GPS       15    4317      1     1   0.36   0.32  L1C 43.3 L2W 37.9
+      GLO       11    3602      0     0   0.34   0.33  G1C 42.3 G2C 40.0
+      GAL       14    4561      0     0   0.34   0.36  E1C 42.6 E5a 45.2
+      BDS       19    5763      0     4   0.31   0.31  B1I 40.9 B3I 43.5
+      Interruptions 5
+        C46 B1I  00:01:30    1 epoch   lock kept, 27647 s
+        C46 B3I  00:01:30    1 epoch   lock kept, 27647 s
+        C46 B3I  00:19:00    1 epoch   lock kept, 28697 s
+        G01 L2W  01:15:30    1 epoch   lock lost, 6 s after reacquisition
+        C43 B3I  01:48:30    1 epoch   lock kept, 11529 s
+    ...
+    Self-check against the receiver summaries
+      HOLM   FAILED
+             observations: log 18243, receiver 18247
+             3 of 112 signals differ
+             C43 B3I  log 239, receiver 240
+             C46 B1I  log 122, receiver 123
+             C46 B3I  log 88, receiver 90
+      KRAK   ok (240 epochs, 14240 observations, 95 signals)
+      TROM   ok (240 epochs, 12173 observations, 82 signals)
+      VARD   ok (238 epochs, 7863 observations, 55 signals)
+
+What we expected:
+
+    Self-check against the receiver summaries
+      HOLM   ok (240 epochs, 18247 observations, 112 signals)
+      ...
+
+and only the G01 L2W interruption for HOLM (that one is real: the receiver
+reports the loss of lock there, and so does rxqc). The receiver's summary
+counts 4 more observations than rxqc, and the vendor's log viewer shows
+those observations in this log file (C46 B1I and C46 B3I at 00:01:30, C46
+B3I at 00:19:00, C43 B3I at 01:48:30). The receiver never lost lock on
+these satellites: its lock-time counter runs on without a reset, which rxqc
+itself prints ("lock kept"). So these are not real tracking interruptions,
+and the data is in the file.
+
+VARD has the same receiver model (XR-3) and the same firmware as HOLM and
+checks fine; so do KRAK and TROM (XR-5). The VARD completeness finding, the
+TROM antenna finding at the end of the report and TROM's 2 repeated epochs
+(a known receiver quirk after an antenna fault) are real and known.
+
+It is the same on every run, with or without ASLR.

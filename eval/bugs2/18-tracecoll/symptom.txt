@@ -1,0 +1,49 @@
+Nightly regression capture: payload checksums of node3 do not match
+====================================================================
+
+tracecoll is our trace collector test bench: every simulated node (source)
+runs in its own thread and generates a reproducible event stream from a fixed
+seed, writes it into its own ring buffer (text payloads are dictionary-coded,
+large dumps are sent in pieces), and one collector thread drains all rings,
+decodes them and aggregates per channel (counts, sums, percentiles, payload
+CRCs).  At the end the collector's numbers are checked against the totals
+that each source kept for itself while generating.
+
+Command (from this directory):
+
+    ./build/tracecoll data/lab4.conf
+
+The nightly run has started to fail.  The output is the same on every run
+(we tried a few dozen times, with and without ASLR), and nothing is printed
+on stderr.  Exit status 1.  Excerpt:
+
+    tracecoll: lab cluster, nightly regression (data/lab4.conf)
+    4 sources, 500,000 events each, 64.0 KiB ring per source
+    ...
+    source node3 (cache: key-value cache), seed 0x6856481543af8348
+      500,000 events in 64,521 bursts over 183.2 s simulated
+      540,969 frames, 34.5 MiB through the ring (552 laps), slot hit rate 97.5%, 12,303 binds
+      text 2.8 MiB coded to 2.8 MiB (583,353 words, 61.8% from the dictionary), 7,217 blobs in 28,664 pieces
+    ...
+    total: 2,000,000 events on 75 channels, 189.0 MiB payload, 2,299,512 frames
+
+    streams: 4 of 4 complete, 0 sequence gaps, end-of-stream totals match
+    self-check: node3/hit: collector 128,487 events, sum 128,487, 2,379,876 payload bytes, payload crc 0000facf478fe3d8; source 128,487 events, sum 128,487, 2,330,371 payload bytes, payload crc 0000fae11e11b934
+    self-check: node3/miss: collector 18,874 events, sum 18,874, 349,782 payload bytes, payload crc 000024e26fe0437b; source 18,874 events, sum 18,874, 341,821 payload bytes, payload crc 000024db6c08f398
+    self-check: node3/evict: collector 5,662 events, sum 8,461, 104,258 payload bytes, payload crc 00000afa04bb42a0; source 5,662 events, sum 8,461, 102,279 payload bytes, payload crc 00000affb1c69197
+    self-check: node3/slab.moves: collector 192 events, sum 367, 8,620 payload bytes, payload crc 0000005e5c861407; source 192 events, sum 367, 8,647 payload bytes, payload crc 0000005d9edbc2a6
+    self-check: node3/log: collector 3,376 events, sum 3,376, 112,367 payload bytes, payload crc 0000067da6f66906; source 3,376 events, sum 3,376, 114,054 payload bytes, payload crc 00000693513a358b
+    self-check: node3/cmd.flush: collector 49 events, sum 49, 2,033 payload bytes, payload crc 000000197326d72f; source 49 events, sum 49, 2,033 payload bytes, payload crc 000000188dc2f187
+    self-check: node3/hot.keys: collector 1,783 events, sum 7,928, 32,814 payload bytes, payload crc 0000038b6664914c; source 1,783 events, sum 7,928, 32,214 payload bytes, payload crc 00000384ddcb5485
+    self-check: FAILED (7 of 75 channels differ)
+
+Event counts and sums are right everywhere; only the payloads of these seven
+node3 channels (all of them carry text or key=value tags) come out different
+from what node3 says it sent.  node3's numeric channels, its sample and dump
+channels, and every channel of the other three nodes agree.  Shorter runs
+pass (`./build/tracecoll -n 300000 data/lab4.conf` ends in "self-check: ok").
+
+Expected: the self-check passes ("self-check: ok (75 channels, 2,000,000
+events)") with exit status 0, and the collector's payload bytes and CRCs equal
+the sources' own, e.g. node3/hit 2,330,371 payload bytes with payload crc
+0000fae11e11b934.

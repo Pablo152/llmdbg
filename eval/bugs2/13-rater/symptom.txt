@@ -1,0 +1,51 @@
+Subject: weekend-free customer charged for a Sunday call
+
+rater rates a month of call records (the switch's CDR export) against our
+tariff, which is written in the tariff rules language
+(data/hometalk-2024.rules, the price list 2024/1), and prints the invoice
+run; --itemize prints one customer's itemised invoice.
+
+A customer complaint about the March 2024 invoice: C1114 (Uwe Hoffmann, plan
+"family", option "weekend-free") was charged 2.06 EUR for a call on Sunday
+31 March.  He says that with his weekend-free option this call should have
+been free, as he had not used up his free weekend minutes.
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/rater --itemize C1114 data/hometalk-2024.rules data/customers.csv data/cdr-2024-03.bin
+
+What we get (excerpt):
+
+    Itemised calls -- C1114 Uwe Hoffmann (+49 6073 61577), plan family, options weekend-free
+    ...
+    2024-03-31  12:33:12  +48 79 6942336       eu2        -            1:17  intl          0.58
+    2024-03-31  19:12:07  +49 30 4719263       national   -         1:48:20  national      2.06
+    2024-03-31  21:39:52  +49 5138 76756       national   -            1:12  national      0.00
+
+    bucket      calls    duration    charged        cap     billed
+    ...
+    national       27     3:15:52       3.11      14.90       3.11
+    ...
+    total         115    15:19:25     294.83                 54.13
+
+    allowance                used
+    weekend               3:16:02
+
+    total due 54.13 EUR
+
+By the price list ("Options" section), weekend-free makes the first 300
+minutes per month of domestic calls on weekends and holidays free; calls
+made abroad and calls already included in the plan do not count, and a
+call that does not fit into what is left is charged normally.  The
+19:12 call is a domestic call on a Sunday.
+
+The billing department re-rated the same CDR file with the previous billing
+system, which implements the same price list: there the 19:12 call is free
+(0.00), the "national" bucket is 1.05 charged / 1.05 billed, the totals
+are 292.77 charged / 52.07 billed, and the total due is 52.07 EUR.  Every
+other call of C1114 is charged the same in both, and the invoice run of
+all other customers agrees.
+
+Nothing is printed on stderr and the exit status is 0.  The output is the
+same on every run, with and without ASLR.

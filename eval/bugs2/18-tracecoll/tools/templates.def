@@ -1,0 +1,138 @@
+# Message templates for text and tag payloads.  tools/mkcatalog.py turns
+# this file into src/templates_tab.c.
+#
+#   group NAME          start a template group
+#   words LIST WORD...  a word list (w = words, p = paths, t = tables, k = key prefixes)
+#   anything else       a template in the current group
+#
+# Placeholders: %u number 0-9999, %n number 1-99, %x 8 hex digits, %w word,
+# %p path, %t table, %k cache key, %i IPv4 address, %d duration, %% percent.
+
+words w alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu amber basalt cobalt dune ember fjord granite harbor iris jade kestrel lagoon marble nickel onyx pebble quartz raven slate thistle umber velvet willow
+words p /api/v1/items /api/v1/items/search /api/v1/users /api/v1/users/me /api/v1/orders /api/v1/orders/recent /api/v2/catalog /api/v2/catalog/tree /static/app.js /static/app.css /static/logo.svg /health /metrics /login /logout /cart /cart/checkout /search /feed /upload
+words t users orders order_items products inventory sessions payments shipments invoices audit_log events accounts addresses carts coupons reviews ratings tags product_tags warehouses
+words k user session cart product price stock feed token rate page
+
+group http
+GET %p %u 200 %dms
+GET %p/%u 200 %dms
+POST %p 201 %dms
+GET %p 304 %dms
+GET %p/%u 404 %dms
+PUT %p/%u 204 %dms
+DELETE %p/%u 204 %dms
+GET %p?q=%w&page=%n 200 %dms
+
+group upstream
+upstream %i:8080 %p %dms
+upstream %i:8080 %p %dms retry %n
+upstream pool %w size %n busy %n
+upstream %i:9090 health ok
+
+group error
+error: %w: connection reset by peer (%i)
+error: %w: timeout after %dms
+error: request %x failed: %w
+warning: %w queue above %u entries
+error: cannot allocate %u bytes for %w
+
+group access
+%i - - "GET %p HTTP/1.1" 200 %u
+%i - - "POST %p HTTP/1.1" 201 %u
+%i - %w "GET %p/%u HTTP/2" 200 %u
+%i - - "GET %p HTTP/1.1" 304 0
+%i - %w "PUT %p/%u HTTP/2" 204 0
+
+group sql
+SELECT * FROM %t WHERE id = %u
+SELECT id, name FROM %t WHERE %w_id = %u LIMIT %n
+UPDATE %t SET updated = now() WHERE id = %u
+INSERT INTO %t VALUES (%u, '%w', %n)
+DELETE FROM %t WHERE created < now() - interval '%n days'
+SELECT count(*) FROM %t JOIN %t USING (id)
+
+group checkpoint
+checkpoint starting: time
+checkpoint complete: wrote %u buffers (%n%%); %n WAL file(s) added
+checkpoint complete: wrote %u buffers; sync files=%n, longest=%dms
+
+group vacuum
+automatic vacuum of table "%t": index scans: %n, pages: %u removed
+automatic analyze of table "%t" system usage: %dms
+
+group dblog
+connection authorized: user=%w database=%w
+statement: SELECT * FROM %t WHERE id = %u
+duration: %dms statement: UPDATE %t SET qty = %n
+disconnection: session time: %dms user=%w
+temporary file: path "base/pgsql_tmp/%x", size %u
+
+group slab
+slab rebalance: class %n -> class %n, %u pages
+slab automove: moved %n pages from class %n
+
+group cachelog
+accepted connection from %i
+closed connection %x (%w)
+eviction pass: %u keys, %dms
+loaded snapshot %x, %u keys
+
+group job
+job %x stage %w finished in %dms
+job %x: %u items, %n partitions
+job %x retried stage %w (attempt %n)
+
+group batchlog
+scheduler: queued job %x (%w)
+scheduler: job %x running on %i
+executor %n lost, rescheduling %n tasks
+stage %w: %u records written to %p
+
+group conn
+peer=%i;port=%u
+peer=%i;port=%u;tls=1
+peer=%i;port=%u;keepalive=%n
+
+group dns
+q=%w.internal;rcode=0
+q=%w.svc;rcode=0;ttl=%n
+q=%w.example;rcode=3
+
+group cachekey
+key=%k:%u
+key=%k:%u;ttl=%u
+key=%k:%x
+
+group client
+client=%i;limit=%n
+client=%i;key=%x
+
+group lock
+rel=%t;mode=row
+rel=%t;mode=share;pid=%u
+rel=%t;mode=exclusive;pid=%u;holder=%u
+
+group abort
+reason=serialization;xid=%u
+reason=deadlock;xid=%u
+reason=user;xid=%u
+
+group relation
+rel=%t
+rel=%t;idx=%t_pkey
+rel=%t;fork=main;blk=%u
+
+group stage
+stage=%w;task=%u
+stage=%w;task=%u;attempt=%n
+
+group host
+host=%i;err=%w
+
+group dump
+%x %k:%u size=%u ttl=%n
+%x %w %u %u %u
+%p hits=%u misses=%n
+slab %n chunk %u used %u free %u
+%t rows=%u pages=%u dead=%n
+task %u stage %w %dms %i

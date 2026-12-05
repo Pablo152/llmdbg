@@ -1,0 +1,55 @@
+# Instruction set of the tariff VM.  tools/mkops.py turns this table into
+# lib/opcodes.h and lib/opcodes.cpp.
+#
+# operands: number of immediate operands (a, b)
+# pops/pushes: stack effect on the fall-through path; '*' = depends on the
+#   operands (CALL, BUILTIN pop b arguments)
+# flags:
+#   JUMP     operand a is a code address
+#   TERM     never falls through
+#   COND     conditional jump
+#   TEST     tests a bool on the stack (JF, JT, JFK, JTK)
+#   ON_TRUE  the test jumps when the value is true
+#   KEEP     the value stays on the stack when the jump is taken and is popped
+#            otherwise
+#   CMP      comparison producing a bool
+#   VARPOP   pops operand b values
+#
+# name       operands pops pushes flags
+NOP          0        0    0      -
+CONST        1        0    1      -
+TRUE         0        0    1      -
+FALSE        0        0    1      -
+LOAD         1        0    1      -
+STORE        1        1    0      -
+FIELD        1        0    1      -
+POP          0        1    0      -
+DUP          0        1    2      -
+ADD          0        2    1      -
+SUB          0        2    1      -
+MUL          0        2    1      -
+DIV          0        2    1      -
+NEG          0        1    1      -
+EQ           0        2    1      CMP
+NE           0        2    1      CMP
+LT           0        2    1      CMP
+LE           0        2    1      CMP
+GT           0        2    1      CMP
+GE           0        2    1      CMP
+NOT          0        1    1      -
+JMP          1        0    0      JUMP,TERM
+JF           1        1    0      JUMP,COND,TEST
+JT           1        1    0      JUMP,COND,TEST,ON_TRUE
+JFK          1        1    0      JUMP,COND,TEST,KEEP
+JTK          1        1    0      JUMP,COND,TEST,KEEP,ON_TRUE
+JEQ          1        2    0      JUMP,COND
+JNE          1        2    0      JUMP,COND
+JLT          1        2    0      JUMP,COND
+JLE          1        2    0      JUMP,COND
+JGT          1        2    0      JUMP,COND
+JGE          1        2    0      JUMP,COND
+LOAD_EQK     2        0    1      -
+FIELD_EQK    2        0    1      -
+CALL         2        *    1      VARPOP
+BUILTIN      2        *    *      VARPOP
+RET          0        1    0      TERM

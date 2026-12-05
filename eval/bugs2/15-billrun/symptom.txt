@@ -1,0 +1,37 @@
+Subject: September run: kWh on six bills do not match billing assurance
+
+billrun is our monthly electricity billing run.  It reads the customer
+accounts (data/accounts.csv) and the meter data file we get from the meter
+data agent (data/reads.mdf), bills every account for one cycle and prints
+the billing register, followed by the totals that finance and the
+regulator reconcile against.
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/billrun -c 2024-09 data/accounts.csv data/reads.mdf
+
+Billing assurance recalculates every bill of the run from the same two
+files with their own implementation of the billing rules.  For September
+they agree with 2,187 of our 2,193 bills to the cent.  On six bills the
+kWh billed is different, and with it the energy charge, levy, GST and
+total:
+
+    account  tariff   kWh billed            bill total
+                      billrun  assurance    billrun  assurance
+    A101599  R1        339.0     323.0       158.24     152.58
+    A102253  R2        228.6     216.6        80.67      76.69
+    A108571  R1        297.3     301.3       141.91     143.32
+    A107861  R2        347.4     320.4       151.95     142.98
+    A101614  R2        238.1     223.1        86.09      80.96
+    A104069  T1        361.5     378.5       137.94     142.95
+
+(A104069 has a Health Care Card concession, which follows from its
+charges.)  The totals tables after the register are off accordingly.
+Nothing is printed on stderr and the exit status is 0.  The output is the
+same on every run, with or without ASLR (setarch -R), from an empty
+environment and under gdb, and billing one of these accounts on its own
+with -a gives the same figures.
+
+We expect these six bills to agree with billing assurance, as the other
+2,187 do.

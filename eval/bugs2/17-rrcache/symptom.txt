@@ -1,0 +1,40 @@
+rrcache: cache model serves wrong answers on the 11 March capture of res-b2
+==========================================================================
+
+rrcache replays a capture of one of our recursive resolvers against a model
+of the resolver's cache. The capture (our binary "qlog" format, DNS wire
+format) holds every client transaction (the query and the response the
+resolver sent back), every upstream response the resolver received, and the
+operator's flush commands. We use rrcache to size the cache: it reports hit
+rates, evictions and so on for a memory budget (default 160K, the size we
+are evaluating). As a self-check it compares every answer the model would
+have served from its cache with the answer the resolver actually sent, and
+at the end it audits its own data structures.
+
+Command (from this directory, after ./build.sh):
+
+    ./build/rrcache data/res-b2-0311.qlog
+
+What happens: the report is printed, the audit passes, but the
+verification finds answers that differ from the capture, and the exit
+status is 1:
+
+    verify: 7,028 answers served from the cache compared with the capture, 15 differ
+    verify:   01:18:11.000 www.kori.net A: served 198.18.5.29; resolver sent 198.18.1.88, 203.18.1.89
+    verify:   01:18:34.000 www.kori.net A: served 198.18.5.29; resolver sent 198.18.1.88, 203.18.1.89
+    verify:   01:18:57.000 www.kori.net A: served 198.18.5.29; resolver sent 198.18.1.88, 203.18.1.89
+    verify:   01:19:20.000 www.kori.net A: served 198.18.5.29; resolver sent 198.18.1.88, 203.18.1.89
+    verify:   01:19:43.000 www.kori.net A: served 198.18.5.29; resolver sent 198.18.1.88, 203.18.1.89
+    verify:   ... 10 more
+    audit: ok
+
+The output is identical on every run, with and without ASLR (setarch -R),
+and under gdb.
+
+What I expected: "0 differ" and exit status 0. A cache can only ever
+serve data it got from upstream, and the resolver got its answers from the
+same upstream responses, so every answer the model serves from its cache
+must match what the resolver sent. 198.18.5.29 is not an address of
+www.kori.net at all; as far as we can tell it belongs to an unrelated site.
+www.kori.net is polled by a monitoring agent every 23 seconds from about
+01:00 on; the polls before 01:18 verify fine.

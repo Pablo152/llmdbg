@@ -1,0 +1,38 @@
+kiln never finishes the orchard build
+=====================================
+
+kiln is our parallel build executor. It reads a .kiln build manifest,
+works out which steps can run, and runs them on a pool of worker threads,
+like ninja. The tools are simulated (each step hashes generated content),
+so a full build of the bundled orchard monorepo takes a few seconds. kiln
+prints a progress line every 5% and, at the end, a summary and the content
+hash of every product.
+
+Command (from this directory):
+
+    ./build/kiln data/orchard.kiln
+
+What happens: the build starts normally,
+
+    kiln: orchard: 2516 steps to build, 2215 source files (12.9 MiB)
+    kiln: 4 workers, pools: gen=1 link=2 test=2
+    [  5%] 126/2516 steps
+    [ 10%] 252/2516 steps
+    [ 15%] 378/2516 steps
+
+and then no more lines are printed. The process stays alive, using no CPU
+at all, until we kill it (we once left it for 20 minutes). Where it stops
+changes from run to run: we have seen the last line be 5%, 10%, 15%, 25%,
+40%, 70% and 95%; when it gets to 95% it takes several seconds longer than
+usual to get there. It has not finished once on our machines. Same with
+and without ASLR, and when started under gdb.
+
+Expected: progress lines up to
+
+    [100%] 2516/2516 steps
+    kiln: build complete: 2516 steps (2,502 executed, 11 reused, 3 aliases)
+
+followed by the blob summary and the product list, after about 2-3
+seconds, with exit status 0. That is what the kiln build on our CI machine
+(an older version) prints for this manifest, byte for byte the same on
+every run.

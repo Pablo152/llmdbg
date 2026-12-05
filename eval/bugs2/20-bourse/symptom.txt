@@ -1,0 +1,38 @@
+Subject: bourse clearing feed does not match the clearing house copy for 27 Nov
+
+bourse replays one trading day of our exchange gateway capture (every
+member session's order-entry messages, in the gateway's binary capture
+format) through the matching simulator and prints the end-of-day bulletin.
+We use it to rehearse the clearing set-up of member firms: besides the
+bulletin it produces the allocation feed that goes to the clearing house
+(one record per conflated allocation, see -a), and the bulletin prints that
+feed's control digest.
+
+Command (run from this directory, after ./build.sh):
+
+    ./build/bourse data/session-20261127.cap
+    echo $?
+
+What happens: the bulletin is printed, the exit status is 0 and the
+self-check passes:
+
+    clearing: 30314 fills allocated, feed digest 81bbd21a
+    ...
+    self-check: ok (15157 trades, 30314 fills cleared)
+
+but the digest is wrong. The clearing house's copy of the feed for that day
+is in data/clearing-20261127.csv; its trailer says
+
+    #END allocations=23076 digest=f989a9a1
+
+Running with "-a FILE" writes our feed in the same layout, and the two files
+differ. The trading side of the bulletin (prices, volumes, trades, members,
+sessions) agrees with the clearing house and with the drop copies of the
+members, so the executions themselves are right. Nothing is printed on
+stderr. It is the same on every run, with or without ASLR (setarch -R), and
+with an empty environment.
+
+What we expected: the feed to be identical to the clearing house copy, i.e.
+the bulletin line
+
+    clearing: 30314 fills allocated, feed digest f989a9a1

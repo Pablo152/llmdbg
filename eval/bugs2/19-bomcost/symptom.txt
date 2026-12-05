@@ -1,0 +1,34 @@
+Subject: bomcost: unit cost of three finished goods differs from the ERP costing run
+
+bomcost is our standard cost roll-up.  It reads the plant catalogue export
+(data/plant3.pcat, "WERK 3 KALKULATION 2024-11") and prints the unit cost of
+every finished good, split into material, labour, machine and overhead.
+Every month we compare its report with the costing run of the ERP system,
+which works from the same master data with the same costing rules.
+
+For the November export, 421 of the 424 finished goods agree with the ERP to
+the cent.  Three do not.  This is what bomcost prints for them (columns:
+material, labour, machine, overhead, unit cost):
+
+    90-100133-00  VALVE K-80 400V                           574.21      537.08      396.41      736.19     2,243.89
+    90-100222-00  CONTROLLER SL-63 DN25                     495.17      320.13      229.10      444.19     1,488.59
+    90-100060-00  ACCESSORY SET SL-16 24V                   247.37       45.57       11.47       69.72       374.14  new
+
+The ERP's unit costs for these items are 2,254.14, 1,502.82 and 388.36 EUR,
+so bomcost is between 10 and 15 EUR too low for each of them.  The master
+data of these items has not been changed for months, and the export and the
+ERP agree on it.  "bomcost -c data/plant3.pcat" finds no problems in the
+file.
+
+Nothing is printed on stderr and the exit status is 0.  The output is the
+same on every run, with and without ASLR.
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/bomcost data/plant3.pcat
+
+What we expected: the same report with the ERP's unit costs for these three
+items (and therefore the family summary lines with the average unit costs
+1,899.21 for VA, 1,859.19 for CT and 384.05 for AC instead of 1,899.07,
+1,858.93 and 383.65).  Everything else in the report is right.

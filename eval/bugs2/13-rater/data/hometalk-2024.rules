@@ -1,0 +1,274 @@
+# HomeTalk residential call tariffs
+#
+# Price list 2024/1, valid from 1 January 2024.  All prices are in EUR and
+# include VAT.  Rates are per minute.  Billing intervals are written
+# first/step: 60/1 means that the first minute is charged in full and then
+# every second; 60/60 means that every started minute is charged in full.
+#
+# Every call goes into one bucket (local, national, mobile, intl, service,
+# roaming).  Monthly caps apply per plan and bucket.  The charge of each
+# call is rounded to whole cents by the billing system.
+
+tariff "HomeTalk Residential 2024/1";
+
+# ---------------------------------------------------------------------------
+# Nationwide public holidays.  A holiday is charged like a weekend day.
+
+holiday 2024-01-01 "New Year's Day";
+holiday 2024-03-29 "Good Friday";
+holiday 2024-04-01 "Easter Monday";
+holiday 2024-05-01 "Labour Day";
+holiday 2024-05-09 "Ascension Day";
+holiday 2024-05-20 "Whit Monday";
+holiday 2024-10-03 "German Unity Day";
+holiday 2024-12-25 "Christmas Day";
+holiday 2024-12-26 "Second Day of Christmas";
+
+# ---------------------------------------------------------------------------
+# Monthly caps.  What is billed for a bucket in one month never exceeds the
+# cap of the customer's plan.  Plans without a cap here are billed in full.
+
+cap "flex"   "local"     9.90 EUR;
+cap "flex"   "national" 19.90 EUR;
+cap "flex"   "mobile"   24.90 EUR;
+cap "family" "local"     4.90 EUR;
+cap "family" "national" 14.90 EUR;
+cap "family" "mobile"   19.90 EUR;
+cap "family" "intl"     29.90 EUR;
+
+# ---------------------------------------------------------------------------
+# Time bands, Monday to Friday:
+#   peak      08:00 - 18:00
+#   offpeak   06:00 - 08:00 and 18:00 - 22:00
+#   night     22:00 - 06:00
+# Saturdays, Sundays and holidays are the "weekend" band all day.
+
+const PEAK_FROM   = 08:00;
+const PEAK_UNTIL  = 18:00;
+const NIGHT_FROM  = 22:00;
+const NIGHT_UNTIL = 06:00;
+
+fn weekend_day(t: time) -> bool {
+    return weekday(t) >= 6 or public_holiday(t);
+}
+
+fn band(t: time) -> string {
+    if weekend_day(t) {
+        return "weekend";
+    }
+    let tod = time_of_day(t);
+    let daytime = not (tod < PEAK_FROM or tod >= PEAK_UNTIL);
+    if daytime {
+        return "peak";
+    }
+    if tod >= NIGHT_FROM or tod < NIGHT_UNTIL {
+        return "night";
+    }
+    return "offpeak";
+}
+
+# ---------------------------------------------------------------------------
+# Calls within Germany (60/1).
+#
+#                      peak     offpeak  night    weekend
+#   local              0.0390   0.0190   0.0150   0.0190
+#   national           0.0790   0.0390   0.0150   0.0190
+#   mobile             0.1490   0.1190   0.1190   0.1190
+#   mobile, unlimited  0.0990 in every band
+#
+# Plan "unlimited": local and national calls are included.
+# Plan "family": calls to other HomeTalk subscribers are included.
+
+const LOCAL_PEAK       = 0.0390 EUR;
+const LOCAL_OFFPEAK    = 0.0190 EUR;
+const NATIONAL_PEAK    = 0.0790 EUR;
+const NATIONAL_OFFPEAK = 0.0390 EUR;
+const FIXED_NIGHT      = 0.0150 EUR;
+const FIXED_WEEKEND    = 0.0190 EUR;
+const MOBILE_PEAK      = 0.1490 EUR;
+const MOBILE_OFFPEAK   = 0.1190 EUR;
+const MOBILE_UNLIMITED = 0.0990 EUR;
+
+fn fixed_rate(local: bool, b: string) -> money {
+    if b == "peak" {
+        if local {
+            return LOCAL_PEAK;
+        }
+        return NATIONAL_PEAK;
+    }
+    if b == "night" {
+        return FIXED_NIGHT;
+    }
+    if b == "weekend" {
+        return FIXED_WEEKEND;
+    }
+    if local {
+        return LOCAL_OFFPEAK;
+    }
+    return NATIONAL_OFFPEAK;
+}
+
+fn mobile_rate(plan: string, b: string) -> money {
+    if plan == "unlimited" {
+        return MOBILE_UNLIMITED;
+    }
+    if b == "peak" {
+        return MOBILE_PEAK;
+    }
+    return MOBILE_OFFPEAK;
+}
+
+fn included(plan: string, number: string, mobile: bool) -> bool {
+    if plan == "family" and onnet(number) {
+        return true;
+    }
+    return plan == "unlimited" and not mobile;
+}
+
+# ---------------------------------------------------------------------------
+# Service numbers.
+#   freephone (0800, 116)        free of charge
+#   shared cost (0180x)          0.06 per call + 0.039/min, 60/1
+#   premium rate (0900x, 0137, 0118)  1.99/min, 60/60
+
+const SHARED_SETUP = 0.0600 EUR;
+const SHARED_RATE  = 0.0390 EUR;
+const PREMIUM_RATE = 1.9900 EUR;
+
+fn service_charge(zone: string, d: duration) -> money {
+    if zone == "shared" {
+        return SHARED_SETUP + bill(SHARED_RATE, d, 60s, 1s);
+    }
+    if zone == "premium" {
+        return bill(PREMIUM_RATE, d, 60s, 60s);
+    }
+    return 0.0000 EUR;
+}
+
+# ---------------------------------------------------------------------------
+# International calls (60/60).
+#
+#   zone        standard   with intl-saver
+#   eu1         0.1900     0.0490
+#   eu2         0.2900     0.0490
+#   world1      0.4900     0.1990
+#   world2      0.8900
+#   world3      1.4900
+#   world4      2.4900
+#   satellite   4.9900
+
+fn intl_rate(zone: string) -> money {
+    if has("intl-saver") {
+        if zone == "eu1" or zone == "eu2" {
+            return 0.0490 EUR;
+        }
+        if zone == "world1" {
+            return 0.1990 EUR;
+        }
+    }
+    if zone == "eu1" {
+        return 0.1900 EUR;
+    }
+    if zone == "eu2" {
+        return 0.2900 EUR;
+    }
+    if zone == "world1" {
+        return 0.4900 EUR;
+    }
+    if zone == "world2" {
+        return 0.8900 EUR;
+    }
+    if zone == "world3" {
+        return 1.4900 EUR;
+    }
+    if zone == "satellite" {
+        return 4.9900 EUR;
+    }
+    return 2.4900 EUR;    # world4, and numbers outside the numbering plan
+}
+
+# ---------------------------------------------------------------------------
+# Calls made abroad.  In the EU/EEA they are charged exactly like the same
+# call made at home ("roam like at home").  From anywhere else: 1.99 per
+# minute to any destination, 60/60; no options or discounts apply.
+
+const ROAMING_WORLD = 1.9900 EUR;
+
+# ---------------------------------------------------------------------------
+# Options.
+#   ff            friends & family: calls to up to five registered numbers
+#                 cost 0.039/min (60/1) when that is cheaper.  Not for calls
+#                 made abroad (EU included) and not for premium-rate numbers.
+#   intl-saver    lower international rates, see intl_rate.
+#   weekend-free  the first 300 minutes per month of domestic calls (fixed
+#                 and mobile network) on weekends and holidays are free.  A
+#                 call that does not fit into what is left of them is charged
+#                 normally and leaves the rest for later calls.  Calls made
+#                 abroad and calls already included in the plan do not count.
+#   night-owl     domestic calls in the night band are free (calls to
+#                 mobile networks only on plan family).
+#
+# Minimum charge: 0.02 for every call that is charged at all, except calls
+# made outside the EU/EEA.
+
+const FF_RATE      = 0.0390 EUR;
+const WEEKEND_FREE = 300m;
+const MIN_CHARGE   = 0.0200 EUR;
+
+fn rate() -> money {
+    let number = call.number;
+    let zone = zone_of(number);
+    let b = band(call.start);
+    let plan = cust.plan;
+    let abroad = call.roaming and roam_zone(call.visited) != "eu";
+    let fixed = zone == "national" or zone == "personal";
+    let mobile = zone == "mobile";
+    var charge = 0.0000 EUR;
+
+    if abroad {
+        bucket("roaming");
+        charge = bill(ROAMING_WORLD, call.duration, 60s, 60s);
+    } else if zone == "freephone" or zone == "shared" or zone == "premium" {
+        bucket("service");
+        charge = service_charge(zone, call.duration);
+    } else if fixed or mobile {
+        if mobile {
+            bucket("mobile");
+        } else if same_area(number) {
+            bucket("local");
+        } else {
+            bucket("national");
+        }
+        let night_free = not (mobile and plan != "family") and b == "night" and
+                         has("night-owl");
+        if included(plan, number, mobile) or night_free {
+            charge = 0.0000 EUR;
+        } else if mobile {
+            charge = bill(mobile_rate(plan, b), call.duration, 60s, 1s);
+        } else {
+            charge = bill(fixed_rate(same_area(number), b), call.duration, 60s, 1s);
+        }
+    } else {
+        bucket("intl");
+        charge = bill(intl_rate(zone), call.duration, 60s, 60s);
+    }
+
+    let weekend_call = not (included(plan, number, mobile) or call.roaming) and
+                       b == "weekend" and (fixed or mobile);
+    if weekend_call and has("weekend-free") {
+        if used("weekend") + call.duration <= WEEKEND_FREE {
+            use("weekend", call.duration);
+            charge = 0.0000 EUR;
+        }
+    }
+
+    let ff_call = ff(number) and not (call.roaming or zone == "premium");
+    if ff_call and has("ff") {
+        charge = min(charge, bill(FF_RATE, call.duration, 60s, 1s));
+    }
+
+    if not (abroad or zone == "freephone") and charge > 0.0000 EUR {
+        charge = max(charge, MIN_CHARGE);
+    }
+    return charge;
+}
