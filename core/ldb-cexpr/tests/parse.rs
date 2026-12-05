@@ -391,10 +391,10 @@ fn syntax_errors() {
 #[test]
 fn limits() {
     // The text.
-    let long = "x+".repeat(120) + "x";
+    let long = "x+".repeat(248) + "x";
     assert_eq!(error(&long).0, Kind::TooLong);
     // Nodes.
-    let many = (0..70).map(|_| "1").collect::<Vec<_>>().join("+");
+    let many = (0..170).map(|_| "1").collect::<Vec<_>>().join("+");
     assert_eq!(error(&many).0, Kind::TooComplex);
     // Identifiers.
     let ids = (0..17)

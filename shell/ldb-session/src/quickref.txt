@@ -1,4 +1,4 @@
-ldb quick reference: enough to start; the rest of the manual is in the topics (ldb help <topic>).
+ldb quick reference. ldb help <command>: syntax, example; ldb help <topic>: one topic (list below).
 A daemon keeps the session; between commands every thread is stopped. Several commands, one call: ldb batch.
 Answers fit a token budget (default 1500, --budget N); the last line is the status: [stopped e1 SIGSEGV in t1 | ...].
 Errors print `error:` and `fix:` (a command that helps), exit code 1. Quote expressions and $registers for the shell.
@@ -6,30 +6,31 @@ Errors print `error:` and `fix:` (a command that helps), exit code 1. Quote expr
 START
   ldb open ./prog -- arg1 arg2  load symbols; arguments after -- go to the program
   ldb run --deadline 20  run to the first stop: crash, breakpoint, exit or deadline
-  ldb break walk | prog.c:29 | '*0x401136'  set before run (or any time); tbreak: once
+  ldb break walk | prog.c:29 | '*0x401136'  set before run (or any time); ldb tbreak main: once
   ldb batch <<'EOF'  then one command per line, then EOF; answers follow `>>> ldb <cmd>` lines
   ldb close  end the session (kills the program)
 
 AT A STOP (the report already shows signal, faulting instruction, stack, new output)
   ldb frame f1 | ldb locals | ldb args [--frame f1]  source lines, variables
-  ldb print 'items[i]->next->key'  C/C++ expression in frame f0 (or --frame f1): a[i] *p &x
+  ldb print 'items[i]->next->key' [--frame f1]  C/C++ expression in frame f0: a[i] *p &x
     p->m.n (T *)0x4052a0 *p@4 sizeof(T) $rax; never changes the program
     std::vector/array/deque/string v[i]; unique/shared_ptr, optional *p p->m
   ldb print/x n | ldb print/r v  hexadecimal; raw (members of std:: containers)
   ldb bt [--full] [--thread t2]  backtrace with arguments; ldb threads: every thread
   ldb regs [--frame f1] | ldb mem '$rsp' 64 | ldb disas [addr|function] [N] | ldb info <addr|function>
   ldb find 42 in [heap] | in libx.so | <start> <len>  search memory: value, '"text"', bytes:HEX
-  ldb output  the program's stdout and stderr
+  ldb output [--raw > FILE]  the last run's stdout and stderr (--raw: all of it, as written)
 
 RUN CONTROL (each takes --deadline S, default 30: keep it below your tool's timeout)
   ldb continue [--signal none]  to the next stop; a crash signal is delivered unless none
-  ldb stepi [N] | ldb finish | ldb until prog.c:40 | ldb run --restart
+  ldb finish | ldb until prog.c:40 | ldb stepi [N] | ldb run --restart
   ldb watch 'p->refs' [--read|--access]  stop at each change of that object (hardware)
   ldb interrupt | ldb wait  stop or wait for a run started by another call
   ldb breaks | ldb delete b1 w1 | ldb kill
   ldb experiment 'probe walk; if n > 3; capture it->key, n; bt 4; stop after 50 hits'
       -> one run, one table, no break/continue/print chains; ldb experiment show x1.37: one hit
       probe watch g->refs: every write, by writer; set x = 1: apply a fix at each hit
+      grammar: ldb help experiment
 
 CHANGE THE PROGRAM (the status line then says MODIFIED)
   ldb set 'depth = 5' | ldb call 'dump(prog, 3)'  write a value; run a function of the program

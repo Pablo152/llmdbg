@@ -255,6 +255,9 @@ pub struct Session {
     pub interrupt: Arc<AtomicBool>,
     /// Size of `output.log` when the last run started.
     pub output_mark: u64,
+    /// Size of `output.log` when the last process was started (before its separator
+    /// line): where `ldb output` starts.
+    pub output_run: u64,
     /// The report of the last stop (returned by `wait`).
     pub last_report: Option<(u32, Doc)>,
     pub last_activity: Instant,
@@ -298,6 +301,7 @@ impl Session {
             busy: None,
             interrupt: Arc::new(AtomicBool::new(false)),
             output_mark: 0,
+            output_run: 0,
             last_report: None,
             last_activity: Instant::now(),
             closing: false,
@@ -530,6 +534,37 @@ impl Session {
     /// Evaluates an address expression: numbers (hex with 0x), `$reg` (of frame 0 of the
     /// thread, or of `frame`), function or global names, joined by `+` and `-`.
     pub fn eval_addr(&mut self, target: Option<&Target>, expr: &str, thread: Option<&str>) -> Result<u64, Failure> {
+        let simple = self.eval_addr_simple(target, expr, thread);
+        let Err(f) = simple else { return simple };
+        // Not a number, register or symbol sum: a C expression of frame 0 (`&r->part`,
+        // `p->buf`, `a + i`), as `print` evaluates it, when the process is stopped.
+        match target {
+            Some(t) if self.current.is_some() && self.proc.is_some() => match self.eval_addr_c(t, expr, thread) {
+                Ok(v) => Ok(v),
+                Err(c) if expr.contains(|ch: char| "->.[]()*&".contains(ch)) => Err(c),
+                Err(_) => Err(f),
+            },
+            _ => Err(f),
+        }
+    }
+
+    /// An address from a C expression in frame 0: a pointer's or an integer's value, else
+    /// the address of the object (a structure or an array in memory).
+    fn eval_addr_c(&mut self, t: &Target, expr: &str, thread: Option<&str>) -> Result<u64, Failure> {
+        let tid = self.pick_thread(thread)?;
+        self.bt(Some(t), tid, 2)?;
+        let fid = self.frame_id(tid, 0);
+        let ev = crate::pexpr::evaluate_in_frame(self, t, tid, 0, &fid, expr.trim())?;
+        let v = ev.value;
+        use ldb_cexpr::consts::{K_BOOL, K_INT, K_PTR};
+        match v.cls.kind {
+            K_PTR | K_INT | K_BOOL if v.count == 0 && (v.loaded || !v.in_memory) => Ok(v.as_u64()),
+            _ if v.in_memory => Ok(v.addr),
+            _ => Err(Failure::new("usage", format!("{expr} is not an address: it is neither a pointer, an integer nor an object in memory"))),
+        }
+    }
+
+    fn eval_addr_simple(&mut self, target: Option<&Target>, expr: &str, thread: Option<&str>) -> Result<u64, Failure> {
         let e = expr.trim().trim_start_matches('*').trim_start_matches('&');
         let mut total: u64 = 0;
         let mut sign = 1i8;
@@ -738,9 +773,7 @@ impl Session {
         let lines: Vec<&str> = new.lines().collect();
         let total = lines.len();
         // A sanitizer report says what happened in its first lines, not its last.
-        let report = lines.iter().position(|l| {
-            l.contains("ERROR: AddressSanitizer") || l.contains("ERROR: LeakSanitizer") || l.contains("runtime error:") || l.contains("WARNING: ThreadSanitizer")
-        });
+        let report = lines.iter().position(|l| sanitizer_line(l));
         let picked: Vec<&str> = match report {
             Some(i) => lines[i..].iter().take(max_lines).copied().collect(),
             None => lines[lines.len().saturating_sub(max_lines)..].to_vec(),
@@ -762,12 +795,27 @@ impl Session {
         (total, out)
     }
 
+    /// The program output written since offset `from` of the log, whole: (bytes, text).
+    pub fn output_text(&self, from: u64) -> (usize, String) {
+        if let Some(p) = &self.pump {
+            p.settle(std::time::Duration::from_millis(50));
+        }
+        let Ok(data) = std::fs::read(&self.paths.output) else { return (0, String::new()) };
+        let from = (from as usize).min(data.len());
+        (data.len() - from, String::from_utf8_lossy(&data[from..]).into_owned())
+    }
+
     pub fn output_len(&self) -> u64 {
         if let Some(p) = &self.pump {
             p.drain();
         }
         std::fs::metadata(&self.paths.output).map(|m| m.len()).unwrap_or(0)
     }
+}
+
+/// The first line of a sanitizer report.
+pub fn sanitizer_line(l: &str) -> bool {
+    l.contains("ERROR: AddressSanitizer") || l.contains("ERROR: LeakSanitizer") || l.contains("runtime error:") || l.contains("WARNING: ThreadSanitizer")
 }
 
 /// The first `max` display frames of a backtrace (whole physical frames).

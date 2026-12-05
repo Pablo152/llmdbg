@@ -65,6 +65,9 @@ pub struct Doc {
     /// Never cut, whatever the budget: a part of the manual (`ldb help`), small by
     /// construction (tests bound each one).
     pub whole: bool,
+    /// Text: the items' lines alone, whole (no header, notes or status line): text the
+    /// operator asked for verbatim (`ldb output --raw > FILE`).
+    pub raw: bool,
 }
 
 impl Doc {
@@ -78,6 +81,7 @@ impl Doc {
             notes: Vec::new(),
             keep_tail: false,
             whole: false,
+            raw: false,
         }
     }
 
@@ -203,7 +207,7 @@ pub enum Format {
 /// are stored in `handles`. This is the only place output size is decided.
 pub fn render(res: &CmdResult, status: &Status, fmt: Format, budget: usize, handles: &mut Handles) -> String {
     let limit = match res {
-        Ok(d) if d.whole => usize::MAX,
+        Ok(d) if d.whole || d.raw => usize::MAX,
         _ => bytes_for(budget),
     };
     match res {
@@ -298,6 +302,14 @@ fn budget_for_all(bytes: usize) -> usize {
 }
 
 fn render_text(doc: &Doc, status: &Status, limit: usize, handles: &mut Handles) -> String {
+    if doc.raw {
+        let mut s = String::new();
+        for i in &doc.items {
+            s.push_str(&i.text);
+            s.push('\n');
+        }
+        return s;
+    }
     let mut fixed = doc.head_text.len() + 1 + status.text.len() + 1;
     for n in &doc.notes {
         fixed += n.len() + 1;

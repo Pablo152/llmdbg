@@ -351,6 +351,38 @@ pub fn before_pc(s: &Session, read: &mut dyn FnMut(u64, usize) -> Vec<u8>, pc: u
     Vec::new()
 }
 
+/// The start of the instruction that holds `addr`, found by decoding from the start of its
+/// function (`addr` itself when it starts one, or when its function is not known).
+pub fn insn_start(s: &Session, read: &mut dyn FnMut(u64, usize) -> Vec<u8>, addr: u64) -> u64 {
+    let fstart = match s.modules.find(addr) {
+        Some(l) => {
+            let la = addr.wrapping_sub(l.bias);
+            l.module.index.function_at(&l.module.elf, la).filter(|h| !h.data).map(|h| h.low.wrapping_add(l.bias))
+        }
+        // Not started: the program's own link-time addresses.
+        None if s.modules.loaded.is_empty() => s.modules.main.as_ref().and_then(|m| m.index.function_at(&m.elf, addr).filter(|h| !h.data).map(|h| h.low)),
+        None => None,
+    };
+    let Some(f) = fstart.filter(|f| *f < addr && addr - *f <= 1 << 16) else { return addr };
+    let bytes = read(f, (addr - f) as usize + 16);
+    let mut off = 0usize;
+    let mut last = f;
+    loop {
+        let here = f + off as u64;
+        if here == addr {
+            return addr;
+        }
+        if here > addr {
+            return last;
+        }
+        last = here;
+        match ldb_x86::decode(&bytes, off) {
+            Ok(x) if x.len > 0 => off += x.len,
+            _ => return addr,
+        }
+    }
+}
+
 /// Instruction start addresses from `start`, decoding `bytes` (read at `start`) up to `pc`.
 pub fn boundaries(bytes: &[u8], start: u64, pc: u64) -> Option<Vec<u64>> {
     let mut v = Vec::new();

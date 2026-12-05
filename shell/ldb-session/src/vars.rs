@@ -770,6 +770,29 @@ pub(crate) fn locate_var(fs: &FrameScope, view: View<'_>, mem: &mut dyn Mem, v: 
     ev.locate(v.loc)
 }
 
+/// The general register (its 64-bit name) a location is, when the variable is held
+/// whole in one register there.
+pub(crate) fn located_register(l: &Located) -> Option<&'static str> {
+    match l {
+        Located::Direct(_, w) => {
+            let r = w.strip_prefix("register ")?;
+            REG_NAMES.iter().copied().find(|x| *x == r)
+        }
+        _ => None,
+    }
+}
+
+/// The register that holds variable `name` of display frame `n` of `tid` at its pc (the
+/// variable `print name` shows: the innermost scope's), when it is held whole in one.
+pub(crate) fn var_register(s: &Session, t: &Target, tid: Tid, n: usize, name: &str) -> Option<&'static str> {
+    let fs = frame_scope(s, tid, n).ok()?;
+    let m = fs.module.clone();
+    let view = fs.ux.view(&m.index, &m.elf)?;
+    let mut mem = LiveMem::new(t);
+    let v = fs.vars.iter().find(|v| v.kind != ldb_scope::VAR_UNSPECIFIED && view.name(v.name).is_some_and(|x| x == name))?;
+    located_register(&locate_var(&fs, view, &mut mem, v))
+}
+
 fn frame_vars_cfg(s: &Session, t: &Target, tid: Tid, n: usize, which: Which, budget: usize, style: Style) -> Result<(String, Vec<VarOut>), Failure> {
     let fs = frame_scope(s, tid, n)?;
     let m = fs.module.clone();

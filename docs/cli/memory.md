@@ -24,5 +24,9 @@ Used by `mem`, `info`, `disas`, `find`, `break *...`: terms joined with `+` and 
 | `walk`, `geo::Rect::area` | A function's entry (its first location when several; real functions before inlined copies). |
 | `counter` | A global variable's address (ELF symbol). |
 
+Anything else is a C expression of frame 0, as `print` evaluates it: a pointer or integer
+gives its value, an object in memory its address (`ldb mem '&r->part' 16`, `ldb mem
+'p->buf' 32`, `ldb mem '*node' 24`).
+
 Quote `$` in the shell: `ldb mem '$rsp+16' 32`. Before `run`, addresses of a PIE program
 are link-time addresses.

@@ -1708,10 +1708,10 @@ def ldb_cexpr.consts.MAX_IDENTS : Std.Usize := 16#usize
 def ldb_cexpr.consts.MAX_IMM : Std.Usize := 64#usize
 
 /-- [ldb_cexpr::consts::MAX_NODES]
-    Source: 'core/ldb-cexpr/src/consts.rs', lines 13:0-13:32
+    Source: 'core/ldb-cexpr/src/consts.rs', lines 13:0-13:33
     Visibility: public -/
 @[global_simps, irreducible]
-def ldb_cexpr.consts.MAX_NODES : Std.Usize := 64#usize
+def ldb_cexpr.consts.MAX_NODES : Std.Usize := 160#usize
 
 /-- [ldb_cexpr::consts::MAX_OPS]
     Source: 'core/ldb-cexpr/src/consts.rs', lines 17:0-17:30
@@ -1741,7 +1741,7 @@ def ldb_cexpr.consts.MAX_SEARCH : Std.U32 := 64#u32
     Source: 'core/ldb-cexpr/src/consts.rs', lines 9:0-9:31
     Visibility: public -/
 @[global_simps, irreducible]
-def ldb_cexpr.consts.MAX_SRC : Std.Usize := 256#usize
+def ldb_cexpr.consts.MAX_SRC : Std.Usize := 448#usize
 
 /-- [ldb_cexpr::consts::MAX_STACK]
     Source: 'core/ldb-cexpr/src/consts.rs', lines 15:0-15:32
@@ -1759,7 +1759,7 @@ def ldb_cexpr.consts.MAX_STEPS : Std.U64 := 1000000#u64
     Source: 'core/ldb-cexpr/src/consts.rs', lines 11:0-11:32
     Visibility: public -/
 @[global_simps, irreducible]
-def ldb_cexpr.consts.MAX_TEXT : Std.Usize := 240#usize
+def ldb_cexpr.consts.MAX_TEXT : Std.Usize := 432#usize
 
 /-- [ldb_cexpr::consts::MAX_TNAMES]
     Source: 'core/ldb-cexpr/src/consts.rs', lines 21:0-21:32
@@ -4904,11 +4904,11 @@ def ldb_cexpr.eval.with_room
     Source: 'core/ldb-cexpr/src/expr.rs', lines 197:0-230:1
     Visibility: public -/
 structure ldb_cexpr.expr.Expr where
-  src : Array Std.U8 256#usize
+  src : Array Std.U8 448#usize
   len : Std.Usize
   used : Std.Usize
   lang : Std.U8
-  nodes : Array ldb_cexpr.expr.Node 64#usize
+  nodes : Array ldb_cexpr.expr.Node 160#usize
   n : Std.Usize
   idents : Array ldb_cexpr.expr.Span 16#usize
   ident_kind : Array Std.U8 16#usize
@@ -7251,8 +7251,8 @@ def ldb_cexpr.eval.finish
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_cexpr.expr.EMPTY_EXPR : ldb_cexpr.expr.Expr :=
-  let a := Array.repeat 256#usize 0#u8
-  let a1 := Array.repeat 64#usize ldb_cexpr.expr.NO_NODE
+  let a := Array.repeat 448#usize 0#u8
+  let a1 := Array.repeat 160#usize ldb_cexpr.expr.NO_NODE
   let a2 := Array.repeat 16#usize ldb_cexpr.expr.NO_SPAN
   let a3 := Array.repeat 16#usize ldb_cexpr.consts.IK_NONE
   let a4 := Array.repeat 16#usize ldb_cexpr.expr.NO_TYPEREF
@@ -19639,7 +19639,7 @@ def ldb_cexpr.show.syntax_message
           101#u8, 120#u8, 112#u8, 114#u8, 101#u8, 115#u8, 115#u8, 105#u8,
           111#u8, 110#u8, 32#u8, 116#u8, 111#u8, 111#u8, 32#u8, 108#u8, 111#u8,
           110#u8, 103#u8, 32#u8, 40#u8, 97#u8, 116#u8, 32#u8, 109#u8, 111#u8,
-          115#u8, 116#u8, 32#u8, 50#u8, 52#u8, 48#u8, 32#u8, 98#u8, 121#u8,
+          115#u8, 116#u8, 32#u8, 52#u8, 51#u8, 50#u8, 32#u8, 98#u8, 121#u8,
           116#u8, 101#u8, 115#u8, 41#u8
           ]))
     ldb_fmt.out.push_str t s

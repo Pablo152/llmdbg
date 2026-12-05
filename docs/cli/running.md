@@ -70,8 +70,11 @@ on. With nothing running, it prints the current stop's report.
 
 **`kill`** — kill the process; breakpoints are kept for the next `run`.
 
-**`output [--tail N]`** — the program's stdout and stderr (last N lines, default 40, at most
-100,000), from
-every run of this daemon (a separator line starts each run). Stop reports already show the
+**`output [--tail N] [--all] [--raw]`** — the program's stdout and stderr of the last run
+(from its `--- ldb: ... started` line), each line after `| ` and cut to 200 characters: as
+many of the last lines as the budget allows (`--budget N` for more; the rest: `ldb more
+hN`), or the last N. `--all`: every run of this daemon (a separator line starts each run).
+`--raw`: the program's text alone, whole and unprefixed, with no header or status line,
+for a file to diff: `ldb output --raw > fixed.txt`. Stop reports already show the
 lines written since the last run command (at most 8 lines and 900 bytes, each cut to 200
 characters; for a sanitizer report, its first lines).

@@ -14,16 +14,31 @@ matching location. Location syntax (also for `until` and experiment probes):
 | `prog.c:29`, `src/a.c:29` | File (matched by path suffix) and line; a line without code moves to the next line that has code (`line 22 has no code; using 23`). One location per function containing the line (inlined copies included). |
 | `*0x401136`, `*add+4`, `*$pc` | An address expression (`ldb help memory`). |
 
+Before `run`, only the program itself is searched; a name not found there stays
+**pending** and is resolved when a library that has it is loaded (the debugger stops
+briefly at each library load, invisibly). `--temp`/`tbreak`: deleted at its first hit.
+Every hit counts (`hits N`).
+
+**`delete <bN|wN...|all>` (d)** — delete breakpoints and watchpoints (`all`: both).
+
+**`breaks` (breakpoints)** — list them with locations (`b4.1`, `b4.2`, ...), hit counts,
+pending state and insertion errors, then the watchpoints. A PIE program's locations show
+`link 0x... (placed at run)` until it runs.
+
+**Conditional breakpoints and ignore counts** do not exist as such: an experiment does
+both (`probe f; if n > 3; stop after 1 hits` stops at the first hit where `n > 3`; `stop
+after N hits` at the N-th), and records every hit on the way (`ldb help experiments`).
+Breakpoints set with `break` do not stop an experiment.
+
+## Reference
+
 A function breakpoint is placed after the prologue as gdb places it (ldb-scope: the
 `prologue_end` row, else the function's second line; at the entry itself for GCC code with
 location lists); inlined copies of the function get one location each, at their first
 instruction. When a name has a real function somewhere (libc's `free`), inlined copies of
 another module's private helper with the same name are not used. A `file:line` between two
 functions gets no location (as in gdb); a line without code inside a function moves to the
-next line that has code. Before `run`, only the
-program itself is searched; a name not found there stays **pending** and is resolved when a
-library that has it is loaded (the debugger stops briefly at each library load, invisibly).
-`--temp`/`tbreak`: deleted at its first hit. Every hit counts (`hits N`).
+next line that has code.
 
 ```
 b1 target_fn at 0x401233 target_fn (prog.c:25) hits 0
@@ -41,14 +56,3 @@ f1 0x4014f7 main (prog.c:75)
 
 A breakpoint on an inlined function stops in it, not in a call it makes at its first
 instruction (`ldb help stack`, inlined frames).
-
-**`delete <bN|wN...|all>` (d)** — delete breakpoints and watchpoints (`all`: both).
-
-**`breaks` (breakpoints)** — list them with locations (`b4.1`, `b4.2`, ...), hit counts,
-pending state and insertion errors, then the watchpoints. A PIE program's locations show
-`link 0x... (placed at run)` until it runs.
-
-**Conditional breakpoints and ignore counts** do not exist as such: an experiment does
-both (`probe f; if n > 3; stop after 1 hits` stops at the first hit where `n > 3`; `stop
-after N hits` at the N-th), and records every hit on the way (`ldb help experiments`).
-Breakpoints set with `break` do not stop an experiment.

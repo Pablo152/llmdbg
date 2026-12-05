@@ -945,17 +945,27 @@ later turn, most of ldb's per-bug overhead against gdb. The manual is now split:
 - **`docs/cli.md`, the start page** (at most 12 KB, a test): what ldb is, the quick
   reference (`src/quickref.txt`, verbatim), "how to work" (the strategies that made
   sessions cheap: `batch`, experiments instead of breakpoint loops, `watch` for writers,
-  `find` for data without debug info, `set`/`call` to test a fix, deadlines for hangs) and
-  the index of the topics.
+  `find` for data without debug info, `set`/`call` to test a fix, deadlines for hangs), a
+  summary of the experiments topic (the spec's grammar and four examples) and the index
+  of the topics. In the second evaluation every solver still read the experiments topic
+  (and 1 to 3 others) after the start page, 7k to 12k tokens of manual before the first
+  command; the start page now says to read it alone and carries what they looked up. The
+  topics solvers opened most (experiments, session, breakpoints, watch, call) start with
+  their essentials, the rest under a `## Reference` heading, which `ldb help <topic>`
+  leaves out (`ldb help experiments`: 1,374 tokens instead of 3,793).
 - **`docs/cli/<topic>.md`, one file per topic** (25, each at most 12 KB, a test), embedded
   in the binary with `include_str!` (`help::TOPICS`), so a frozen binary carries the manual
-  it was built with. `ldb help <topic>` prints one whole: `Doc::whole` exempts it from the
-  budget (the renderer's only exception). The first line of each file is
+  it was built with. `ldb help <topic>` prints the topic's essentials, the part above its
+  `## Reference` heading, and a line counting what it left out; `--full` prints it whole.
+  Either way `Doc::whole` exempts it from the budget (the renderer's only exception). The first line of each file is
   `# <topic>: <summary>`; the summaries make the list `ldb help` prints after the quick
   reference (1,449 tokens in all, under the default budget, a test) and the start page's
   index (a test compares them).
-- **`ldb help <command>`** still gives the syntax, plus `details: ldb help <topic>`
-  (`help::topic_of`); a name that is both (watch, find, set, call, batch) prints the topic.
+- **`ldb help <command>`** gives the syntax, one or two examples (`help::EXAMPLES`, each
+  parsed by a test) and `details: ldb help <topic>` (`help::topic_of`): 90 to 230 tokens
+  instead of a topic. A command's own name wins over a topic of the same name (watch, find,
+  set, call, batch, threads), since usage errors answer `fix: ldb help <command>`; `--full`
+  prints the topic. A topic that is only an alias (`breakpoints`) prints the topic.
   An unknown name is `not-found` with a `fix:` naming up to three close topics or commands
   (prefix, substring, edit distance, or the name extending a topic: `watchpoints`).
 - **Tests** (`help.rs`): the files of `docs/cli/` are exactly the topics and equal the

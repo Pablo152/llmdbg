@@ -1344,8 +1344,18 @@ fn cmd_disas(s: &mut Session, t: Option<&Target>, a: &Args) -> CmdResult {
         Some(x) => cmdline::parse_u64(x).filter(|n| (1..=2000).contains(n)).ok_or_else(|| Failure::new("usage", "count must be 1 to 2000"))? as usize,
         None => 16,
     };
+    let mut inside = None;
     let start = match a.pos.first() {
-        Some(e) => s.eval_addr(t, e, a.get("thread"))?,
+        Some(e) => {
+            // Decoding from inside an instruction shows garbage: start at the instruction
+            // that holds the address.
+            let at = s.eval_addr(t, e, a.get("thread"))?;
+            let st = crate::inspect::insn_start(s, &mut |x, k| code_bytes(s, t, x, k), at);
+            if st != at {
+                inside = Some(at);
+            }
+            st
+        }
         None => {
             // At the pc: a few instructions before it too (how the operands were computed).
             let pc = pc.ok_or_else(|| s.no_process())?;
@@ -1364,6 +1374,9 @@ fn cmd_disas(s: &mut Session, t: Option<&Target>, a: &Args) -> CmdResult {
     )
     .key("instructions");
     d.items = items;
+    if let Some(at) = inside {
+        d.note(format!("note: {at:#x} is inside the instruction at {start:#x} (decoded from the function's start): shown from there"));
+    }
     Ok(d)
 }
 
@@ -1397,14 +1410,65 @@ fn cmd_modules(s: &mut Session) -> CmdResult {
 }
 
 fn cmd_output(s: &mut Session, a: &Args) -> CmdResult {
-    let n = a.num("tail")?.unwrap_or(40).clamp(1, 100_000) as usize;
-    let (total, lines) = s.output_since(0, n, usize::MAX);
-    let mut d = Doc::new("output", format!("program output: {total} lines, last {} below ({})", lines.len(), s.paths.output.display()), Json::obj().with("lines", total).with("file", s.paths.output.display().to_string())).key("lines");
-    d.keep_tail = true;
+    let all = a.has("all");
+    let raw = a.has("raw");
+    let tail = a.num("tail")?.map(|n| n.clamp(1, 1_000_000) as usize);
+    let from = if all { 0 } else { s.output_run };
+    let path = s.paths.output.display().to_string();
+    if raw {
+        // The program's own text, unclipped and without any line of ldb's: for `> file`.
+        let (_, text) = s.output_text(from);
+        let mut lines: Vec<&str> = text.lines().collect();
+        if !all && lines.first().is_some_and(|l| l.starts_with("--- ldb: ")) {
+            lines.remove(0);
+        }
+        let k = tail.unwrap_or(usize::MAX).min(lines.len());
+        let mut d = Doc::new("output", String::new(), Json::obj().with("lines", lines.len()).with("file", path)).key("lines");
+        d.raw = true;
+        for l in &lines[lines.len() - k..] {
+            d.push(l.to_string(), Json::Str(l.to_string()));
+        }
+        return Ok(d);
+    }
+    let (total, lines) = s.output_since(from, tail.unwrap_or(1_000_000), usize::MAX);
+    let which = if all { "every run" } else { "the last run" };
+    let shown = if lines.len() < total { format!(", last {} below", lines.len()) } else { String::new() };
+    let mut d = Doc::new("output", format!("program output of {which}: {total} lines{shown} ({path})"), Json::obj().with("lines", total).with("file", path.as_str())).key("lines");
+    // The last lines fit the budget, except a sanitizer report: its first lines say what
+    // happened (`output_since` starts there).
+    d.keep_tail = !lines.first().is_some_and(|l| sanitizer_line(l));
     for l in lines {
         d.push(format!("| {l}"), Json::Str(l));
     }
+    let mut hints = Vec::new();
+    if !all && from > 0 {
+        hints.push("earlier runs: ldb output --all");
+    }
+    if total > 40 {
+        hints.push("the program's text alone, whole (no `| `): ldb output --raw > FILE");
+    }
+    if !hints.is_empty() {
+        d.note(format!("note: {}", hints.join("; ")));
+    }
     Ok(d)
+}
+
+/// A `No symbol "x"` failure of `print` in frame `n`: when another frame of the thread has
+/// a variable of that name, the fix names that frame (nearest callers first).
+fn other_frame_hint(s: &mut Session, t: &Target, tid: ldb_target::Tid, n: usize, text: &str, fmt: crate::pexpr::PrintFormat, f: Failure) -> Failure {
+    let Some(name) = f.message.strip_prefix("No symbol \"").and_then(|m| m.split('"').next()).map(str::to_string) else { return f };
+    let Ok(bt) = s.bt(Some(t), tid, 64) else { return f };
+    let order = (n + 1..bt.frames.len()).chain((0..n).rev());
+    for k in order {
+        let Ok(fs) = crate::vars::frame_scope(s, tid, k) else { continue };
+        let Some(view) = fs.ux.view(&fs.module.index, &fs.module.elf) else { continue };
+        if fs.vars.iter().any(|v| view.name(v.name).is_some_and(|x| x == name)) {
+            let fmt_s = format!("{}{}{}", if fmt.is_default() { "" } else { "/" }, if fmt.hex { "x" } else { "" }, if fmt.raw { "r" } else { "" });
+            let fid = s.frame_id(tid, k);
+            return f.fix(format!("ldb print{fmt_s} '{}' --frame {fid} ({name} is a variable of {} in {fid})", text.trim(), bt.frames[k].func_text));
+        }
+    }
+    f
 }
 
 fn var_item(s: &mut Session, v: &crate::vars::VarOut) -> out::Item {
@@ -1481,7 +1545,7 @@ fn cmd_vars(s: &mut Session, t: Option<&Target>, which: &str, a: &Args, budget: 
         // An expression (or a name that is not a variable: an enumerator, a function, a
         // member of `this`).
         let _ = &f;
-        let p = crate::pexpr::print(s, t, tid, n, &id, &text, fmt, vb)?;
+        let p = crate::pexpr::print(s, t, tid, n, &id, &text, fmt, vb).map_err(|f| other_frame_hint(s, t, tid, n, &text, fmt, f))?;
         let mut d = Doc::new("print", format!("{text} = {}", p.value), Json::obj()).key("facts");
         d.head = Json::obj()
             .with("frame", id.as_str())

@@ -41,6 +41,9 @@ next: ldb frame f0 (source and variables) | ... | ldb continue (to the next chan
   `new` lines. JSON: `head.stop` has `watch`, `expr`, `hit`, `addr`, `size`, `access`,
   `what` (`changed`, `read`, `accessed`), `old`, `new`, `insn_addr`, `insn`, `insn_line`,
   `passed`, `deleted`.
+
+## Reference
+
 - **Lifetime.** An expression with no frame variable and no register (a global, a fixed
   address, `g_head->refs`) is kept when the process ends and re-armed at the same address
   by the next `run` (address randomisation is off, so the address is the same; a note

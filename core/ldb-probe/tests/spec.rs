@@ -120,7 +120,7 @@ fn errors() {
     assert_eq!(fails("capture x\nprobe f", E_NO_PROBE), "capture x");
     assert_eq!(fails("probe f\nwatch x", E_UNKNOWN), "watch");
     fails("probe f\ncapture c == ';\n", E_QUOTE);
-    fails("probe f\ncapture a, b, c, d, e, f, g", E_TOO_MANY_CAPS);
+    fails("probe f\ncapture a, b, c, d, e, f, g, h, i, j, k", E_TOO_MANY_CAPS);
     fails("probe f\ncapture a,, b", E_NO_EXPR);
     fails("probe f\nif", E_NO_EXPR);
     fails("probe f\nif a\nif b", E_DUPLICATE);

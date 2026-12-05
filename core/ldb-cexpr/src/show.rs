@@ -407,7 +407,7 @@ fn unavailable(t: Tok, why: u64) -> Tok {
 fn syntax_message(t: Tok, k: Kind) -> Tok {
     match k {
         Kind::Empty => push_str(t, b"empty expression"),
-        Kind::TooLong => push_str(t, b"expression too long (at most 240 bytes)"),
+        Kind::TooLong => push_str(t, b"expression too long (at most 432 bytes)"),
         Kind::BadChar => push_str(t, b"invalid character"),
         Kind::BadNumber => push_str(t, b"invalid number"),
         Kind::NumberTooLarge => push_str(t, b"number out of range"),

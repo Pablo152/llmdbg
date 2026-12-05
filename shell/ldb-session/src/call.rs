@@ -119,7 +119,7 @@ struct Callee {
 }
 
 /// `name(args)`: the name and the argument texts.
-fn parse_call(text: &str) -> Result<(String, Vec<String>), Failure> {
+pub(crate) fn parse_call(text: &str) -> Result<(String, Vec<String>), Failure> {
     let bad = || {
         Failure::new("usage", format!("cannot read {text:?} as a function call: write name(arg, ...), e.g. dump(prog, 3) or reset()"))
             .fix("ldb call 'name(arg1, arg2)' (quote it for the shell)")
@@ -257,7 +257,11 @@ fn arg_word(text: &str, ev: &Evaluated, p: Option<&Param>) -> Result<u64, Failur
             K_RECORD => return Err(Failure::new("unavailable", format!("parameter {name} is a structure passed by value: not supported")).fix("call a function that takes a pointer to it")),
             K_REF => {
                 if !v.in_memory {
-                    return Err(Failure::new("usage", format!("parameter {name} is a reference: argument {text:?} must be an object in memory")));
+                    let f = Failure::new("usage", format!("parameter {name} is a reference: argument {text:?} must be an object in memory (ldb passes its address)"));
+                    return Err(match text.trim().strip_prefix('&') {
+                        Some(obj) => f.fix(format!("pass the object itself, not its address: {}", obj.trim())),
+                        None => f.fix("pass an object in memory: a variable, *p, p->m, a[i]"),
+                    });
                 }
                 return Ok(v.addr);
             }
@@ -814,6 +818,51 @@ pub(crate) fn assign_bytes(dst: &Value, src: &Value, rhs: &str, mem: &mut dyn Me
     }
 }
 
+/// The 64-bit register a register name writes and the bytes it covers: `rax`..`r15`,
+/// `rip`/`pc`, `rsp`/`sp`, `rbp`/`fp`, `eflags` (8 bytes); `eax`..`edi`, `ebp`, `esp`,
+/// `r8d`..`r15d` (4 bytes, zero-extended on write as x86-64 does).
+pub(crate) fn register_slot(name: &str) -> Option<(&'static str, usize)> {
+    const LONG: [&str; 17] = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rip"];
+    let name = name.trim();
+    if let Some(r) = LONG.iter().find(|r| **r == name) {
+        return Some((r, 8));
+    }
+    let long = match name {
+        "pc" => "rip",
+        "sp" => "rsp",
+        "fp" => "rbp",
+        "eflags" | "rflags" => return Some(("eflags", 8)),
+        "eax" => "rax",
+        "ebx" => "rbx",
+        "ecx" => "rcx",
+        "edx" => "rdx",
+        "esi" => "rsi",
+        "edi" => "rdi",
+        "ebp" => "rbp",
+        "esp" => "rsp",
+        _ => {
+            let n = name.strip_prefix('r')?.strip_suffix('d')?;
+            return LONG.iter().find(|r| r.strip_prefix('r') == Some(n) && n.parse::<u8>().is_ok_and(|k| (8..=15).contains(&k))).map(|r| (*r, 4));
+        }
+    };
+    Some((LONG.iter().find(|r| **r == long)?, if name.len() == 3 && name.starts_with('e') { 4 } else { 8 }))
+}
+
+/// A register's new 64 bits when `bytes` (little-endian, of a value of that width) are
+/// written to it: 8 bytes replace it, 4 are zero-extended (as a 32-bit write does), fewer
+/// replace only the low bytes.
+pub(crate) fn merge_register(old: u64, bytes: &[u8]) -> u64 {
+    let n = bytes.len().min(8);
+    let mut b = [0u8; 8];
+    b[..n].copy_from_slice(&bytes[..n]);
+    let v = u64::from_le_bytes(b);
+    match n {
+        8 | 4 => v,
+        0 => old,
+        _ => (old & !((1u64 << (8 * n)) - 1)) | v,
+    }
+}
+
 fn set_register(regs: &mut UserRegs, name: &str, v: u64) -> bool {
     let r = match name {
         "rax" => &mut regs.rax,
@@ -840,6 +889,34 @@ fn set_register(regs: &mut UserRegs, name: &str, v: u64) -> bool {
     true
 }
 
+/// Writes `bytes` (a value of the register's width or less) to register `reg` (a 64-bit
+/// name, `register_slot`) of thread `tid`: returns the old and new 64 bits.
+pub(crate) fn write_register(t: &mut Target, tid: Tid, reg: &str, bytes: &[u8]) -> Result<(u64, u64, UserRegs), Failure> {
+    let mut regs = t.regs(tid).map_err(crate::exec::target_failure)?;
+    let old = crate::session::reg_value(&regs, reg).ok_or_else(|| Failure::new("usage", format!("unknown register ${reg}")))?;
+    let new = merge_register(old, bytes);
+    if !set_register(&mut regs, reg, new) {
+        return Err(Failure::new("usage", format!("unknown register ${reg}: settable are rax..r15 (eax.., r8d..), rip/pc, rsp/sp, rbp/fp, eflags")));
+    }
+    t.set_regs(tid, &regs).map_err(crate::exec::target_failure)?;
+    Ok((old, new, regs))
+}
+
+/// The answer of a `set` that wrote register `reg` of `tid`.
+#[allow(clippy::too_many_arguments)]
+fn register_set_doc(s: &mut Session, tid: Tid, lhs: &str, rhs: &str, reg: &str, old: u64, new: u64, regs: UserRegs) -> Doc {
+    if let Some(c) = s.current.as_mut() {
+        if let Some(th) = c.threads.iter_mut().find(|x| x.tid == tid) {
+            th.regs = Some(regs);
+        }
+        c.bts.remove(&tid);
+    }
+    mark_modified(s, "set", format!("set {lhs} = {rhs}"));
+    let mut d = Doc::new("set", format!("set {lhs} = {rhs}: {old:#x} -> {new:#x}"), Json::obj().with("lvalue", lhs).with("register", reg).with("old", hex(old)).with("new", hex(new)).with("modified", true));
+    d.note(format!("note: ${reg} of {} now holds {new:#x}; backtraces are computed again from the new registers", s.threads.name(tid)));
+    d
+}
+
 /// `ldb set <lvalue> = <expr> [--frame F]`.
 pub fn cmd_set(shared: &Shared, tg: &mut Option<Target>, a: &Args) -> CmdResult {
     let mut s = shared.lock();
@@ -862,31 +939,36 @@ pub fn cmd_set(shared: &Shared, tg: &mut Option<Target>, a: &Args) -> CmdResult 
             K_INT | K_BOOL | K_PTR => rv.value.as_u64(),
             _ => return Err(Failure::new("usage", format!("{rhs} is {}: a register takes an integer or a pointer", kind_word(&rv.value.cls)))),
         };
-        let mut regs = t.regs(tid).map_err(crate::exec::target_failure)?;
-        let old = crate::session::reg_value(&regs, reg);
-        if !set_register(&mut regs, reg, v) {
-            return Err(Failure::new("usage", format!("unknown register ${reg}: settable are rax..r15, rip/pc, rsp/sp, rbp/fp, eflags")));
-        }
-        t.set_regs(tid, &regs).map_err(crate::exec::target_failure)?;
-        if let Some(c) = s.current.as_mut() {
-            if let Some(th) = c.threads.iter_mut().find(|x| x.tid == tid) {
-                th.regs = Some(regs);
-            }
-            c.bts.remove(&tid);
-        }
-        mark_modified(&mut s, "set", format!("set {lhs} = {rhs}"));
-        let old = old.map(|o| format!("{o:#x}")).unwrap_or_default();
-        let mut d = Doc::new("set", format!("set {lhs} = {rhs}: {old} -> {v:#x}"), Json::obj().with("lvalue", lhs.as_str()).with("old", old.as_str()).with("new", hex(v)).with("modified", true));
-        d.note(format!("note: {} of {} now holds {v:#x}; backtraces are computed again from the new registers", lhs, s.threads.name(tid)));
-        return Ok(d);
+        let Some((long, width)) = register_slot(reg) else {
+            return Err(Failure::new("usage", format!("unknown register ${reg}: settable are rax..r15 (eax.., r8d..), rip/pc, rsp/sp, rbp/fp, eflags")));
+        };
+        let (old, new, regs) = write_register(t, tid, long, &v.to_le_bytes()[..width])?;
+        return Ok(register_set_doc(&mut s, tid, &lhs, &rhs, long, old, new, regs));
     }
     let lv = pexpr::evaluate_in_frame(&s, t, tid, n, &fid, &lhs)?;
+    if !lv.value.in_memory && pexpr::plain_name(&lhs) {
+        // A variable that lives in a register at this pc: write the register (frame 0).
+        if let Some(reg) = crate::vars::var_register(&s, t, tid, n, lhs.trim()) {
+            if n != 0 {
+                return Err(Failure::new("unavailable", format!("{lhs} is kept in register {reg} in frame f{n}: a caller's registers are reconstructed by the unwinder, so only frame 0's can be set"))
+                    .fix("set it where its function is frame 0: a breakpoint in that function, then ldb set"));
+            }
+            let bytes = {
+                let mut mem = LiveMem::new(t);
+                assign_bytes(&lv.value, &rv.value, &rhs, &mut mem).map_err(|m| Failure::new("usage", format!("cannot set {lhs}: {m}")).fix(format!("ldb print '{lhs}' and ldb print '{rhs}' (their types)")))?
+            };
+            let (old, new, regs) = write_register(t, tid, reg, &bytes)?;
+            let mut d = register_set_doc(&mut s, tid, &lhs, &rhs, reg, old, new, regs);
+            d.head_text = format!("set {lhs} = {rhs} (in register {reg}): {old:#x} -> {new:#x}");
+            return Ok(d);
+        }
+    }
     if lv.expr.result().flags & ldb_cexpr::consts::NF_BITS != 0 {
         return Err(Failure::new("unavailable", format!("{lhs} is a bit field: set writes whole bytes; write the word that holds it through a cast pointer")).fix(format!("ldb print '&{lhs}' is refused for bit fields: print the structure, then ldb set '*(unsigned int *)<address> = <value>'")));
     }
     let v = lv.value;
     if !v.in_memory {
-        return Err(Failure::new("unavailable", format!("{lhs} is not an object in memory (a computed value, a constant, or a variable kept in a register at this pc): set writes memory")).fix("set an lvalue: a variable in memory, p->field, a[i], *(int *)0x4052a0; or a register of frame 0: ldb set '$rbx = ...'"));
+        return Err(Failure::new("unavailable", format!("{lhs} is not an object in memory (a computed value, a constant, or a value split over registers at this pc): set writes memory or one register")).fix("set an lvalue: a variable in memory or in one register, p->field, a[i], *(int *)0x4052a0; or a register of frame 0: ldb set '$rbx = ...' (ldb regs)"));
     }
     if v.count > 0 {
         return Err(Failure::new("usage", format!("{lhs} is {} objects (@): set one of them", v.count)));

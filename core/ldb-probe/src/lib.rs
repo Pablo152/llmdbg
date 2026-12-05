@@ -87,7 +87,7 @@ pub mod stats;
 /// Probes in one experiment.
 pub const MAX_PROBES: usize = 8;
 /// Captures of one probe.
-pub const MAX_CAPS: usize = 6;
+pub const MAX_CAPS: usize = 10;
 /// `set` actions per probe.
 pub const MAX_SETS: usize = 4;
 /// `stop when` conditions of one experiment.

@@ -2,27 +2,24 @@
 
 **`experiment '<spec>' [--deadline S] [--restart] [--max-hits N]` (exp)** — run the program
 while probes record what happens at chosen locations, and get one bounded report: one call
-instead of a chain of `break` / `continue` / `print` (the experiment of docs/PRD.md
-section 5.4). At every hit the daemon itself (all threads stopped) evaluates the probe's
-condition and captures and resumes; nothing goes back to the client until the experiment
-ends. A run command: it takes `--deadline` (default 30 s), answers `busy` to other control
-commands meanwhile, and `ldb interrupt` ends it.
+instead of a chain of `break` / `continue` / `print`. Without a process the program is
+started (as `run`); with one it continues from the current stop; `--restart` kills it and
+starts again. `ldb help experiments` prints the essentials, down to `Reference`; `--full`
+adds the detail below it, which you rarely need.
 
 ## The spec
 
-The spec is text: statements separated by newlines or `;` (several arguments are several
-lines; `#` starts a comment). `if`, `capture`, `set`, `backtrace` and `limit` belong to
-the `probe` above them; `stop` is global. At most 8 probes, 6 captures and 4 `set` each,
-4 `stop when`, `backtrace` 64 frames, 16,384 bytes of text.
+Statements separated by newlines or `;` (`#` starts a comment). `if`, `capture`, `set`,
+`backtrace` and `limit` belong to the `probe` above them; `stop` is global.
 
 | Statement | Meaning |
 | --- | --- |
-| `probe [at] LOCATION [as NAME]` | A location as for `break`: a function, `file:line`, `*address-expr`. Probes are `p1`, `p2`, ... in order, or `NAME`. (`syscall NAME`, `signal NAME`: reserved, not supported yet.) |
-| `probe watch EXPR [as NAME]` | Every write to the object EXPR names (a hardware watchpoint, as `ldb watch`; the write of the same value counts too). The expression is evaluated at the current stop's frame 0 (when the experiment starts the program: globals and fixed addresses only). Each hit is a write; its captures and conditions are evaluated in the writing function, and its call path (default `backtrace 4`) names the writer: one experiment lists every writer of a field with counts. |
-| `set LVALUE = EXPR` | At each recorded hit of the probe, after its captures, write the value (as `ldb set`: C's conversion rules). Emulates a fix across every hit without stopping: `probe stops.cpp:20; set timers.firing_ = 1`. At most 4 per probe; the report notes how many writes were made, and the session is marked `MODIFIED`. |
+| `probe [at] LOCATION [as NAME]` | A location as for `break`: a function, `file:line`, `*address-expr`. Probes are `p1`, `p2`, ... in order, or `NAME`. |
+| `probe watch EXPR [as NAME]` | Every write to the object EXPR names (a hardware watchpoint, as `ldb watch`). Each hit is a write; its captures and conditions are evaluated in the writing function, and its call path (default `backtrace 4`) names the writer: one experiment lists every writer of a field with counts. |
 | `if EXPR` (or `where`) | Record only hits where EXPR holds; the others are counted (`false N`). |
-| `capture EXPR[, EXPR...]` | Values to aggregate (C/C++ expressions as for `print`, in the scope a stop there would have: at a function probe, after its prologue). Several lines add up. |
+| `capture EXPR[, EXPR...]` | Values to aggregate (C/C++ expressions as for `print`). Several lines add up. |
 | `backtrace [N]` (or `bt`) | Group hits by their N innermost frames (default 8): call paths with counts. |
+| `set LVALUE = EXPR` | At each recorded hit of the probe, after its captures, write the value (as `ldb set`: C's conversion rules; a register `$rsi`, or a variable kept in one, writes that register). Emulates a fix across every hit without stopping; the session is marked `MODIFIED`. |
 | `limit N` | Disable the probe (remove its breakpoint) after N recorded hits. |
 | `stop after N [hits] [of PROBE]` | End after N recorded hits in all, or of one probe. |
 | `stop when EXPR [at PROBE]` | End at the first recorded hit where EXPR holds (evaluated at every probe, or at PROBE). |
@@ -30,24 +27,23 @@ the `probe` above them; `stop` is global. At most 8 probes, 6 captures and 4 `se
 
 Parts of one `stop` join with `or`: `stop after 50 hits of w or when total < 0 at p2`. An
 experiment always ends at a crash (any reported signal), when the program exits, at the
-deadline, and after `--max-hits` probe hits in all (default 100,000, at most 100,000,000;
-recorded or not).
-A conditional breakpoint is `probe f; if n > 3; stop after 1 hits`; an ignore count is
-`stop after N hits`.
+deadline (`--deadline`, default 30 s), and after `--max-hits` probe hits in all (default
+100,000; recorded or not). A conditional breakpoint is `probe f; if n > 3; stop after 1
+hits`; an ignore count is `stop after N hits`.
 
-- **Where it runs.** Without a process the program is started (as `run`); with one it
-  continues from the current stop; `--restart` kills it and starts again. Probes in a
-  library not loaded yet are placed when it loads.
-- **Before running**, every condition and capture is compiled at each probe location; one
-  that compiles nowhere is refused with `print`'s error (`There is no member named
-  nosuch.`) and the program is not run. One that fails only at some hits gives an error
-  value there (`<Cannot access memory at address 0x8>`), counted as such.
-- **Breakpoints** set with `ldb break` (and watchpoints set with `ldb watch`) do not stop
-  an experiment (a note counts how often they were passed). Probe breakpoints and
-  watchpoints are removed at the end.
+**At the end** the program is left where the experiment ended, with a normal stop report:
+at the hit that met the stop condition (status `[stopped e4 probe x1.p1 in t1 | ...]`, so
+`print`, `bt`, `frame` work there), at the crash, at the deadline, or exited. `#N` in the
+tables is hit `xK.N`; `ldb experiment show x1.23` prints one of them in full.
+
+```sh
+ldb experiment 'probe parse; if len > 64; capture buf, len; backtrace 4; stop after 1 hits'
+ldb experiment --restart 'probe stops.cpp:20; set timers.firing_ = 1'   # does the crash go away?
+```
 
 A `watch` probe over a reference count written from two threads and from `main`
-(`tests/inferiors/gaps.c threads`):
+(`tests/inferiors/gaps.c threads`, from a stop after `g_head` is set: `ldb tbreak
+stop_here`, `ldb run`):
 
 ```
 $ ldb experiment 'probe watch g_head->refs; capture g_head->refs'
@@ -63,9 +59,33 @@ p1 writes to g_head->refs (4 bytes at 0x404014): 15 hits
     ×1 #15: main:169 > release:47
 ```
 
-- **At the end** the program is left where the experiment ended, with a normal stop
-  report: at the hit that met the stop condition (status `[stopped e4 probe x1.p1 in t1
-  | ...]`, so `print`, `bt`, `frame` work there), at the crash, at the deadline, or exited.
+## Reference
+
+**The spec in detail.** Several arguments of the command are several lines. At most 8
+probes, 10 captures and 4 `set` each, 4 `stop when`, `backtrace` 64 frames, 16,384 bytes of
+text (one expression: 432 bytes); `--max-hits` at most 100,000,000. `probe syscall NAME` and `probe signal NAME` are
+reserved, not supported yet. A `watch` probe counts the write of the same value too; its
+expression is evaluated at the current stop's frame 0 (when the experiment starts the
+program: globals and fixed addresses only, a heap address too, watched before it is
+mapped). When the experiment starts the program, `probe *sym+off` in a library not loaded
+yet is placed when it loads, as function probes are. Captures are evaluated in the scope a
+stop there would have: at a function probe, after its prologue. A `set` reports how many
+writes were made.
+
+- **How it runs.** At every hit the daemon itself (all threads stopped) evaluates the
+  probe's condition and captures and resumes; nothing goes back to the client until the
+  experiment ends (the experiment of docs/PRD.md section 5.4). A run command: it answers
+  `busy` to other control commands meanwhile, and `ldb interrupt` ends it. Probes in a
+  library not loaded yet are placed when it loads.
+- **Before running**, every condition and capture is compiled at each probe location; one
+  that compiles nowhere is refused with `print`'s error (`There is no member named
+  nosuch.`) and the program is not run. One that fails only at some hits gives an error
+  value there (`<Cannot access memory at address 0x8>`), counted as such.
+- **Breakpoints** set with `ldb break` (and watchpoints set with `ldb watch`) do not stop
+  an experiment (a note counts how often they were passed). Probe breakpoints and
+  watchpoints are removed at the end.
+
+A whole report, stopped by `stop when`:
 
 ```
 $ ldb experiment 'probe dates.c:35; capture s, d.month, d.day; stop when d.day < 1 || d.month > 12'   # docs/examples/dates.c
@@ -86,7 +106,7 @@ next: ldb experiment show x1.23 (one hit: every value in full, its frames) | ldb
 [stopped e1 probe x1.p1 in t1 | 1 thread | pid 4242 | dates]
 ```
 
-## The report
+### The report
 
 The tables (fixed size whatever the number of hits; the same hits give the same report):
 
@@ -106,9 +126,11 @@ The tables (fixed size whatever the number of hits; the same hits give the same 
   backtraces (compact: no pointer types, 4 elements, 48 characters of a string); a failed
   evaluation is a value `<message>` and is counted (`3 failed: ...`).
 - **threads** (when several threads hit the probe), **call paths** (with `backtrace`):
-  counts and the first hit of each, `caller:line > ... > function:line`, outermost first;
+  counts and the first hit of each, `caller:line > ... > function:line`, outermost first
+  (`std::` frames with their template arguments as `<…>`);
   frames below `main` are left out, as `bt` hides them.
-- **rows**: the first 8 and last 8 recorded hits of each probe, values cut to 40 bytes.
+- **rows**: the first 8 and last 8 recorded hits of each probe, values cut to 40 bytes
+  (a probe without captures: its hit numbers on one line).
 - The stop report's top frames and output lines follow; the `next:` line suggests a hit
   to look at (an outlier, else the last).
 
@@ -121,7 +143,9 @@ last 16 experiments are kept; each one's summary also goes to the journal (`ldb 
 and to the live viewer (its call paths add hit counts to the explored-paths tree). A
 read-only command: it runs during another client's run.
 
-**JSON.** Input: a spec starting with `{` is JSON:
+### JSON
+
+Input: a spec starting with `{` is JSON:
 `{"probes":[{"at":"walk","as":"w","if":"n > 3","capture":["it->key","n"],"backtrace":6,"limit":100}],"stop":["after 50 hits of w","when total < 0"]}`
 (`stop` may be one string). Output (`--json`): `head` has `experiment`, `hits`,
 `recorded`, `seconds`, `debugger_us_per_hit`, `probes`, `reason` (`after`, `after_of`,
@@ -131,7 +155,7 @@ probe line; with `reentries` and `reentered_from` when there were any), `capture
 `distinct_exact`, `min`, `median`, `max`, `outliers`, `errors`), `threads`, `frames` (a
 call path), `row` (`values` by capture), or a stop-report frame.
 
-## Cost and limits
+### Cost and limits
 
 Each hit stops the program once (a debug-register breakpoint, for the first
 four probe locations) or twice (a software breakpoint: the trap, then a step over the

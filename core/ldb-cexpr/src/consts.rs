@@ -6,11 +6,11 @@
 
 /// Bytes of the expression buffer (`Expr::src`): the text plus room for
 /// names the compiler adds (`this`).
-pub const MAX_SRC: usize = 256;
+pub const MAX_SRC: usize = 448;
 /// The longest expression text accepted.
-pub const MAX_TEXT: usize = 240;
+pub const MAX_TEXT: usize = 432;
 /// Nodes of a compiled expression.
-pub const MAX_NODES: usize = 64;
+pub const MAX_NODES: usize = 160;
 /// Depth of the value stack (and of the type stack of the checker).
 pub const MAX_STACK: usize = 16;
 /// Depth of the parser's operator stack.

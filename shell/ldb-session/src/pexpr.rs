@@ -666,6 +666,8 @@ pub fn expr_failure(text: &str, e: XErr, frame_id: &str, has_scope: bool, cxx: b
         Kind::NoValue => ("unavailable", format!("ldb print '{}' (its state)", cx_object(part))),
         Kind::CxxUnsupported => ("usage", format!("ldb print '{}' (lists its elements)", cx_object(part))),
         Kind::MethodCall => ("usage", format!("ldb print '{}' (a container shows its length and elements; index it with [i])", cx_object(part))),
+        Kind::Call => ("usage", call_fix(text, a)),
+        Kind::Assignment if crate::call::split_assign(text).is_some() => ("usage", format!("ldb set '{}' (writes it: the status line then says MODIFIED)", text.trim())),
         Kind::Memory => ("target", format!("ldb info {:#x} (what that address is)", e.aux)),
         Kind::OptimizedOut | Kind::Register | Kind::NotInMemory => ("unavailable", format!("ldb args --frame {frame_id} | ldb regs --frame {frame_id}")),
         Kind::TypeUnavailable | Kind::BadDwarf => ("symbols", "ldb print <name> (each variable alone)".to_string()),
@@ -676,6 +678,41 @@ pub fn expr_failure(text: &str, e: XErr, frame_id: &str, has_scope: bool, cxx: b
         _ => ("usage", "ldb help print".to_string()),
     };
     Failure::new(code, msg).fix(fix)
+}
+
+/// The fix of an expression that calls a function (the call's `(` at byte `at`): `ldb
+/// call` runs it in the program; inside a larger expression, run the call first.
+fn call_fix(text: &str, at: usize) -> String {
+    let t = text.trim();
+    if crate::call::parse_call(t).is_ok() {
+        return format!("ldb call '{t}' (runs it in the program: the status line then says MODIFIED)");
+    }
+    // The call alone: the name before `(` and the arguments up to the matching `)`.
+    let b = text.as_bytes();
+    let open = (at..b.len()).find(|&i| b[i] == b'(').unwrap_or(b.len());
+    let mut start = open;
+    while start > 0 && (b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_' || b[start - 1] == b':') {
+        start -= 1;
+    }
+    let mut depth = 0i32;
+    let mut end = None;
+    for (i, &c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(i + 1);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    match end {
+        Some(e) if start < open => format!("ldb call '{}' first (runs it in the program), then use the value it returns", &text[start..e]),
+        _ => "ldb call 'f(args)' runs a function of the program; an expression only reads".to_string(),
+    }
 }
 
 /// The C++ object an operator applies to, from the text of the failing node: `v` of

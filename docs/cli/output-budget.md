@@ -21,8 +21,8 @@ An error replaces the header and items with `error:` and `fix:` lines (`ldb help
 
 - Every answer fits a token budget: default 1500, `--budget N` for one call (minimum 1).
   Raise it for one call when you need the whole thing at once; lower it to keep a call
-  cheap. In a batch the budget is shared (`ldb help batch`); `ldb help <topic>` prints the
-  whole topic whatever the budget.
+  cheap. In a batch the budget is shared (`ldb help batch`); `ldb help <topic>` is never
+  cut by the budget.
 - Tokens are **estimated as ceil(bytes / 3)** of the rendered answer (text or JSON,
   whichever you asked for). That is conservative for prose and code; hex-dense output
   (memory dumps, registers) can tokenize at about 2.5 bytes per token, so real use there

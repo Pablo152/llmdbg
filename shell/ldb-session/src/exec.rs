@@ -31,6 +31,7 @@ pub fn launch(s: &mut Session) -> Result<Target, Failure> {
         .open(&s.paths.output)
         .map_err(|e| Failure::new("io", format!("cannot open {}: {e}", s.paths.output.display())))?;
     let err = out.try_clone().map_err(|e| Failure::new("io", format!("{e}")))?;
+    s.output_run = s.output_len();
     {
         use std::io::Write;
         let _ = writeln!(&out, "--- ldb: {} started at {} ---", crate::index::basename(&p.path), crate::journal::clock(crate::journal::now_secs()));

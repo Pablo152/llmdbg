@@ -11,7 +11,9 @@ experiment's `set` statement (`ldb help experiments`).
 
 **`set <lvalue> = <expr> [--frame F]`** — write a value: a variable, a member, an element,
 an object through a cast pointer (`*(int *)0x4052a0`), or a register of frame 0 (`$rax`,
-`$pc`, `$rsp`, `eflags`; backtraces are then computed from the new registers). Both sides
+`$pc`, `$rsp`, `eflags`; `$eax`, `$r8d`: the low half, zero-extended; backtraces are then
+computed from the new registers). A variable that frame 0 keeps in a register at its pc
+(`print` says `location register rsi`) is set by writing that register. Both sides
 are C expressions evaluated as `print` evaluates them, in frame `f0` (or `--frame F`), and
 the value is converted by C's assignment rules, refusing what would lose information
 unless the cast is written: an integer that does not fit (`300` into an `unsigned char`:

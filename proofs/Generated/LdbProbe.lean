@@ -175,9 +175,9 @@ def ldb_probe.Error.Insts.CoreMarkerStructuralPartialEq :
 @[global_simps, irreducible] def ldb_probe.LOC_WATCH : Std.U8 := 5#u8
 
 /-- [ldb_probe::MAX_CAPS]
-    Source: 'core/ldb-probe/src/lib.rs', lines 90:0-90:30
+    Source: 'core/ldb-probe/src/lib.rs', lines 90:0-90:31
     Visibility: public -/
-@[global_simps, irreducible] def ldb_probe.MAX_CAPS : Std.Usize := 6#usize
+@[global_simps, irreducible] def ldb_probe.MAX_CAPS : Std.Usize := 10#usize
 
 /-- [ldb_probe::MAX_DEPTH]
     Source: 'core/ldb-probe/src/lib.rs', lines 111:0-111:29
@@ -1628,7 +1628,7 @@ structure ldb_probe.spec.ProbeSpec where
   line : Std.U32
   «name» : ldb_probe.spec.Span
   cond : ldb_probe.spec.Span
-  caps : Array ldb_probe.spec.Span 6#usize
+  caps : Array ldb_probe.spec.Span 10#usize
   ncaps : Std.Usize
   sets : Array ldb_probe.spec.Span 4#usize
   nsets : Std.Usize
@@ -1641,7 +1641,7 @@ structure ldb_probe.spec.ProbeSpec where
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.EMPTY_PROBE : ldb_probe.spec.ProbeSpec :=
-  let a := Array.repeat 6#usize ldb_probe.spec.NO_SPAN
+  let a := Array.repeat 10#usize ldb_probe.spec.NO_SPAN
   let a1 := Array.repeat 4#usize ldb_probe.spec.NO_SPAN
   {
     kind := ldb_probe.LOC_FUNC,
@@ -4503,7 +4503,7 @@ structure ldb_probe.engine.Row where
   pc : Std.U64
   path : Std.U64
   ncells : Std.Usize
-  cells : Array ldb_probe.stats.Cell 6#usize
+  cells : Array ldb_probe.stats.Cell 10#usize
 
 /-- [ldb_probe::engine::{impl core::clone::Clone for ldb_probe::engine::Row}::clone]:
     Source: 'core/ldb-probe/src/engine.rs', lines 112:9-112:14
@@ -4693,7 +4693,7 @@ def ldb_probe.stats.EMPTY_CELL : ldb_probe.stats.Cell :=
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.engine.EMPTY_ROW : ldb_probe.engine.Row :=
-  let a := Array.repeat 6#usize ldb_probe.stats.EMPTY_CELL
+  let a := Array.repeat 10#usize ldb_probe.stats.EMPTY_CELL
   {
     seq := 0#u64,
     nth := 0#u64,
@@ -5029,7 +5029,7 @@ structure ldb_probe.engine.ProbeState where
   late : Std.U64
   disabled : Bool
   disabled_at : Std.U64
-  stats : Array ldb_probe.stats.Stats 6#usize
+  stats : Array ldb_probe.stats.Stats 10#usize
   paths : ldb_probe.stats.Counter
   threads : ldb_probe.stats.Counter
   first : Array ldb_probe.engine.Row 8#usize
@@ -6063,7 +6063,7 @@ def ldb_probe.report.stats_names
     Source: 'core/ldb-probe/src/engine.rs', lines 591:4-598:1 -/
 @[rust_loop_body]
 def ldb_probe.engine.stats_have_loop.body
-  (st : Array ldb_probe.stats.Stats 6#usize) (seq : Std.U64) (k : Std.Usize) :
+  (st : Array ldb_probe.stats.Stats 10#usize) (seq : Std.U64) (k : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
   if k < ldb_probe.MAX_CAPS
@@ -6080,7 +6080,7 @@ def ldb_probe.engine.stats_have_loop.body
     Source: 'core/ldb-probe/src/engine.rs', lines 591:4-598:1 -/
 @[rust_loop]
 def ldb_probe.engine.stats_have_loop
-  (st : Array ldb_probe.stats.Stats 6#usize) (seq : Std.U64) (k : Std.Usize) :
+  (st : Array ldb_probe.stats.Stats 10#usize) (seq : Std.U64) (k : Std.Usize) :
   Result Bool
   := do
   loop
@@ -6091,7 +6091,7 @@ def ldb_probe.engine.stats_have_loop
     Source: 'core/ldb-probe/src/engine.rs', lines 589:0-598:1 -/
 @[reducible]
 def ldb_probe.engine.stats_have
-  (st : Array ldb_probe.stats.Stats 6#usize) (seq : Std.U64) :
+  (st : Array ldb_probe.stats.Stats 10#usize) (seq : Std.U64) :
   Result Bool
   := do
   ldb_probe.engine.stats_have_loop st seq 0#usize
@@ -6214,7 +6214,7 @@ def ldb_probe.stats.EMPTY_STATS : ldb_probe.stats.Stats :=
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.engine.EMPTY_PROBE_STATE : ldb_probe.engine.ProbeState :=
-  let a := Array.repeat 6#usize ldb_probe.stats.EMPTY_STATS
+  let a := Array.repeat 10#usize ldb_probe.stats.EMPTY_STATS
   let a1 := Array.repeat 8#usize ldb_probe.engine.EMPTY_ROW
   let a2 := Array.repeat 8#usize ldb_probe.engine.EMPTY_ROW
   {

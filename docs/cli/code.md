@@ -4,7 +4,8 @@
 2000) from the address, in Intel syntax (the core disassembler ldb-disasm: objdump's
 `-M intel` text, with single spaces). Without an address: from up to 4 instructions before
 the pc (decoded from the function's start), so the instructions that computed the
-operands are there. Each line: address, `<function+offset>` (the function named on its
+operands are there. An address inside an instruction starts at that instruction (a note
+says so). Each line: address, `<function+offset>` (the function named on its
 first line, `<+offset>` after), the instruction; branch targets and RIP-relative addresses
 are followed by the symbol they name (`<add>`, `<counter>`). `=>` marks the pc; `[b1]` a
 breakpoint. Bytes that do not decode show as `(bad) [0f ff]`. Code is read from the

@@ -1,5 +1,5 @@
 /* Inferior of tests/gaps.rs: watchpoints, batch, calls, set and find.
- * Modes (argv[1]): refs (default), loop, threads, segv. */
+ * Modes (argv[1]): refs (default), loop, threads, segv, lines (150 lines of output). */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -172,6 +172,11 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(mode, "segv")) {
         g_counter = crash_it(0);
+        return 0;
+    }
+    if (!strcmp(mode, "lines")) {
+        for (int i = 1; i <= 150; i++)
+            printf("line %d of the report, long enough that 150 of them need more than one answer\n", i);
         return 0;
     }
     return 2;

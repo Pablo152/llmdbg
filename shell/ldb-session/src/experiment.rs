@@ -79,11 +79,43 @@ pub struct PathFrame {
     pub module: Option<String>,
 }
 
+/// `name` with every outermost template argument list replaced by `<…>` (operators
+/// `operator<`, `operator<<`, `operator->` are kept).
+fn elide_template_args(name: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    for c in name.chars() {
+        match c {
+            '<' if depth > 0 => depth += 1,
+            '<' if !out.ends_with("operator") && !out.ends_with("operator<") => {
+                depth = 1;
+                out.push_str("<…");
+            }
+            '>' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    out.push('>');
+                }
+            }
+            _ if depth > 0 => {}
+            _ => out.push(c),
+        }
+    }
+    if depth > 0 {
+        return name.to_string();
+    }
+    out
+}
+
 impl PathFrame {
+    /// `function:line` for call paths; the template arguments of standard-library frames
+    /// (`std::function<...>`, `std::_Function_handler<...>`) are elided: long, and the
+    /// frames around them say which code runs (the JSON keeps the full name).
     fn short(&self) -> String {
+        let f = if self.func.starts_with("std::") { elide_template_args(&self.func) } else { self.func.clone() };
         match self.line {
-            Some(l) => format!("{}:{l}", self.func),
-            None => self.func.clone(),
+            Some(l) => format!("{f}:{l}"),
+            None => f,
         }
     }
 
@@ -277,7 +309,7 @@ fn spec_error_text(kind: u8) -> &'static str {
         spec::E_TOO_MANY_SETS => "too many `set` actions for one probe (at most 4)",
         spec::E_NO_PROBE => "this statement belongs to a probe; write `probe <location>` before it",
         spec::E_TOO_MANY_PROBES => "too many probes (at most 8)",
-        spec::E_TOO_MANY_CAPS => "too many captures for one probe (at most 6)",
+        spec::E_TOO_MANY_CAPS => "too many captures for one probe (at most 10)",
         spec::E_TOO_MANY_WHEN => "too many `stop when` conditions (at most 4)",
         spec::E_NUMBER => "not a valid number here",
         spec::E_NO_LOCATION => "the probe has no location",
@@ -799,6 +831,9 @@ struct Running {
     /// pointer, the helper).
     pending: HashMap<u32, (u64, u64, String)>,
     notes: Vec<String>,
+    /// `probe *ADDR` probes whose address names a symbol of a library not loaded yet
+    /// (the experiment started the program): evaluated again at each library load.
+    addr_pending: Vec<(usize, String)>,
     last_progress: Instant,
     started: Instant,
 }
@@ -832,23 +867,29 @@ fn watch_probe(s: &mut Session, t: &mut Target, expr: &str, launched: bool) -> R
         s.bt(Some(t), tid, 2)?;
     }
     let fid = s.frame_id(tid, 0);
-    let ev = pexpr::evaluate_in_frame(s, t, tid, 0, &fid, expr).map_err(|f| {
+    let failed = |f: Failure| {
         let fix = if launched {
             "the experiment starts the program, so `probe watch` can name only globals and fixed addresses; to watch a local or a heap object, stop where it exists first (ldb break <function>, ldb run), then run the experiment from there".to_string()
         } else {
             f.fix.clone().unwrap_or_else(|| "ldb print '<expr>' (the expression at this stop)".into())
         };
         Failure::new(&f.code, format!("probe watch {expr}: {}", f.message)).fix(fix)
-    })?;
-    let v = ev.value;
-    if !v.in_memory {
-        return Err(Failure::new("usage", format!("probe watch {expr}: not an object in memory")).fix("watch an lvalue: a variable, p->field, a[i], *(int *)0x4052a0"));
-    }
-    let size = v.cls.size;
-    let pieces = crate::watch::pieces(v.addr, size);
+    };
+    let (addr, size) = match pexpr::evaluate_in_frame(s, t, tid, 0, &fid, expr) {
+        Ok(ev) if ev.value.in_memory => (ev.value.addr, ev.value.cls.size),
+        Ok(_) => return Err(Failure::new("usage", format!("probe watch {expr}: not an object in memory")).fix("watch an lvalue: a variable, p->field, a[i], *(int *)0x4052a0")),
+        // A fixed address not mapped yet when the program starts (the heap): its address
+        // and size need no read, and debug registers watch unmapped addresses too.
+        Err(f) if launched && f.message.contains("Cannot access memory") => match pexpr::evaluate_in_frame(s, t, tid, 0, &fid, &format!("&({expr})")) {
+            Ok(p) if p.value.cls.kind == ldb_cexpr::consts::K_PTR && p.value.cls.has_tsize => (p.value.as_u64(), p.value.cls.tsize),
+            _ => return Err(failed(f)),
+        },
+        Err(f) => return Err(failed(f)),
+    };
+    let pieces = crate::watch::pieces(addr, size);
     let free = crate::watch::SLOTS.saturating_sub(crate::watch::used_slots(t));
     if size == 0 || pieces.len() > free {
-        return Err(Failure::new("unavailable", format!("probe watch {expr}: {size} bytes at {:#x} need {} debug registers; {free} are free", v.addr, pieces.len()))
+        return Err(Failure::new("unavailable", format!("probe watch {expr}: {size} bytes at {:#x} need {} debug registers; {free} are free", addr, pieces.len()))
             .fix("watch a member or element of 8 bytes or less (ldb breaks lists the watchpoints in use)"));
     }
     let mut ids = Vec::new();
@@ -863,7 +904,7 @@ fn watch_probe(s: &mut Session, t: &mut Target, expr: &str, launched: bool) -> R
             }
         }
     }
-    Ok((ids, format!("writes to {expr} ({size} bytes at {:#x})", v.addr)))
+    Ok((ids, format!("writes to {expr} ({size} bytes at {:#x})", addr)))
 }
 
 fn probe_bpspec(s: &mut Session, t: &Target, text: &str, p: &ProbeSpec) -> Result<BpSpec, Failure> {
@@ -880,6 +921,14 @@ fn probe_bpspec(s: &mut Session, t: &Target, text: &str, p: &ProbeSpec) -> Resul
 /// Resolves every probe in the loaded modules not handled yet; places and inserts the
 /// new locations, adding their sites.
 fn place_probes(s: &mut Session, t: &mut Target, r: &mut Running) {
+    let mut still = Vec::new();
+    for (p, loc) in std::mem::take(&mut r.addr_pending) {
+        match s.eval_addr(Some(&*t), &loc, None) {
+            Ok(x) => r.locs[p].locs.push(BpLoc { module: None, link: x, addr: Some(x), target_id: None, inlined: false, desc: String::new() }),
+            Err(_) => still.push((p, loc)),
+        }
+    }
+    r.addr_pending = still;
     let fresh: Vec<crate::modules::Loaded> = s.modules.loaded.iter().filter(|l| !r.placed.contains(&l.path)).cloned().collect();
     for l in &fresh {
         r.placed.push(l.path.clone());
@@ -1049,7 +1098,7 @@ fn verdict(r: Result<Value, String>) -> (u8, Option<String>) {
 fn eval_at(c: &Result<Compiled, String>, text: &str, sc: Option<&SiteScope>, regs: &HitRegs, mem: &mut dyn Mem) -> Result<Value, String> {
     match c {
         Ok(c) => evaluate(c, sc, regs, mem).map_err(|e| eval_error(text, e, c.home.cxx)),
-        Err(m) => Err(m.clone()),
+        Err(m) => Err(m.lines().next().unwrap_or("").to_string()),
     }
 }
 
@@ -1081,6 +1130,34 @@ fn call_path(s: &Session, regs: &UserRegs, depth: u8, mem: &mut dyn Mem, known: 
     (h, Some(out))
 }
 
+/// A write of a `set` action, made once the hit's reads are done.
+enum Write {
+    Mem(u64, Vec<u8>),
+    /// A register of the hit's thread (its 64-bit name) and the value's bytes.
+    Reg(&'static str, Vec<u8>),
+}
+
+/// The register a `set` action's left side `text` (`LHS = RHS`) names at a hit: `$reg`, or
+/// a variable of the site held whole in one register there.
+fn register_lvalue(text: &str, lc: &Compiled, sc: Option<&SiteScope>, mem: &mut dyn Mem) -> Option<&'static str> {
+    let (lhs, _) = crate::call::split_assign(text)?;
+    let lhs = lhs.trim();
+    if let Some(r) = lhs.strip_prefix('$') {
+        return crate::call::register_slot(r).map(|(long, _)| long);
+    }
+    if !pexpr::plain_name(lhs) {
+        return None;
+    }
+    match lc.idents.as_slice() {
+        [Ident::Local(i, _)] => {
+            let x = sc?;
+            let view = x.fs.ux.view(&x.fs.module.index, &x.fs.module.elf)?;
+            vars::located_register(&vars::locate_var(&x.fs, view, mem, x.fs.vars.get(*i)?))
+        }
+        _ => None,
+    }
+}
+
 /// One hit of the probes at `addr`: drives the engine. Returns the probe that stopped
 /// the experiment, if one did.
 fn on_hit(s: &mut Session, t: &mut Target, r: &mut Running, tid: Tid, addr: u64, regs: Option<UserRegs>) -> Result<Option<usize>, Failure> {
@@ -1100,9 +1177,8 @@ fn on_hit(s: &mut Session, t: &mut Target, r: &mut Running, tid: Tid, addr: u64,
 
 #[allow(clippy::too_many_arguments)]
 fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, tid: Tid, thread: u32, addr: u64, user: UserRegs) -> Result<Option<usize>, Failure> {
-    let _ = tid;
     let bps = std::mem::take(&mut r.bp_addrs);
-    let mut writes: Vec<(u64, Vec<u8>)> = Vec::new();
+    let mut writes: Vec<Write> = Vec::new();
     let res = {
         let mut mem = FastMem::new(t, &bps);
         let at_entry = site.reentry_of == Some(addr);
@@ -1178,7 +1254,7 @@ fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, t
                                 }
                                 Err(e) => (C_ERROR, 0, format!("<{}>", eval_error(&text, e, c.home.cxx)), false),
                             },
-                            Some(Err(m)) => (C_ERROR, 0, format!("<{m}>"), false),
+                            Some(Err(m)) => (C_ERROR, 0, format!("<{}>", m.lines().next().unwrap_or("")), false),
                             None => (C_ERROR, 0, "<no such capture>".to_string(), false),
                         };
                         if cls == C_ERROR {
@@ -1229,8 +1305,11 @@ fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, t
                     let sc = site.scope.as_ref();
                     let out = match st {
                         Ok((lc, rc)) => match (evaluate(lc, sc, &regs, &mut mem), evaluate(rc, sc, &regs, &mut mem)) {
-                            (Ok(lv), Ok(rv)) if lv.in_memory => crate::call::assign_bytes(&lv, &rv, &text, &mut mem).map(|b| (lv.addr, b)),
-                            (Ok(_), Ok(_)) => Err("the left side is not an object in memory".to_string()),
+                            (Ok(lv), Ok(rv)) if lv.in_memory => crate::call::assign_bytes(&lv, &rv, &text, &mut mem).map(|b| Write::Mem(lv.addr, b)),
+                            (Ok(lv), Ok(rv)) => match register_lvalue(&text, lc, sc, &mut mem) {
+                                Some(reg) => crate::call::assign_bytes(&lv, &rv, &text, &mut mem).map(|b| Write::Reg(reg, b)),
+                                None => Err("the left side is not an object in memory or in one register (a computed value, a constant, or a value split over registers)".to_string()),
+                            },
                             (Err(e), _) => Err(eval_error(&text, e, lc.home.cxx)),
                             (_, Err(e)) => Err(eval_error(&text, e, rc.home.cxx)),
                         },
@@ -1256,9 +1335,18 @@ fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, t
         Ok::<_, Failure>((stop, disable))
     };
     r.bp_addrs = bps;
-    for (a, b) in writes {
-        if let Err(e) = t.write_memory(a, &b) {
-            r.notes.push(format!("a set action could not write {} bytes at {a:#x}: {e}", b.len()));
+    for w in writes {
+        match w {
+            Write::Mem(a, b) => {
+                if let Err(e) = t.write_memory(a, &b) {
+                    r.notes.push(format!("a set action could not write {} bytes at {a:#x}: {e}", b.len()));
+                }
+            }
+            Write::Reg(reg, b) => {
+                if let Err(e) = crate::call::write_register(t, tid, reg, &b) {
+                    r.notes.push(format!("a set action could not write register {reg}: {}", e.message));
+                }
+            }
         }
     }
     let (stop, disable) = res?;
@@ -1488,8 +1576,30 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
             }
         }
     }
+    let mut addr_pending: Vec<(usize, String)> = Vec::new();
     for (p, ps) in sp.probes[..sp.n].iter().enumerate() {
-        let bs = if ps.kind == LOC_WATCH { BpSpec::Addr(0) } else { probe_bpspec(&mut s, t, &text, ps)? };
+        let bs = if ps.kind == LOC_WATCH {
+            BpSpec::Addr(0)
+        } else {
+            match probe_bpspec(&mut s, t, &text, ps) {
+                Ok(b) => b,
+                // `*sym+off` in a library the program has not loaded yet: placed when it is.
+                Err(f) if launched && ps.kind == LOC_ADDR && f.code == "not-found" => {
+                    addr_pending.push((p, span_text(&text, ps.loc)));
+                    BpSpec::Addr(0)
+                }
+                Err(f) => {
+                    undo(t, &watch_ids);
+                    if launched {
+                        if let Some(t) = tg.take() {
+                            let _ = t.kill();
+                        }
+                        exec::process_gone(&mut s);
+                    }
+                    return Err(f);
+                }
+            }
+        };
         let name = (!spec::is_empty(ps.name)).then(|| span_text(&text, ps.name));
         let at = span_text(&text, ps.stmt).trim_start_matches("probe").trim().trim_start_matches("at ").to_string();
         let at = match &name {
@@ -1517,7 +1627,7 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
             }
         }
         let mut b = UserBp { id: 0, spec: bs.clone(), text: at, temporary: true, hits: 0, locs: Vec::new(), line_used: None, error: None };
-        if let (BpSpec::Addr(x), false) = (bs, ps.kind == LOC_WATCH) {
+        if let (BpSpec::Addr(x), false, false) = (bs, ps.kind == LOC_WATCH, addr_pending.iter().any(|(q, _)| *q == p)) {
             b.locs.push(BpLoc { module: None, link: x, addr: Some(x), target_id: None, inlined: false, desc: String::new() });
         }
         locs.push(b);
@@ -1546,6 +1656,7 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
         entries: HashMap::new(),
         pending: HashMap::new(),
         notes: Vec::new(),
+        addr_pending,
         last_progress: Instant::now(),
         started: Instant::now(),
     };
@@ -1572,16 +1683,22 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
         }
         return Err(f);
     }
-    for (p, info) in r.probes.iter().enumerate() {
-        if info.locations == 0 {
+    // Probes not placed yet: said at the end if no library that loads has them.
+    let unplaced: Vec<(usize, &'static str)> = r
+        .probes
+        .iter()
+        .enumerate()
+        .filter(|(_, info)| info.locations == 0)
+        .map(|(p, _)| {
             let what = match &r.locs[p].spec {
-                BpSpec::Func(_) => "no such function in the loaded modules yet; it is placed if a library that has it loads",
-                BpSpec::Line(..) => "no code at that line in the loaded modules yet; it is placed if a library that has it loads",
+                BpSpec::Func(_) => "no such function in the modules loaded so far (it would be placed when a library that has it loads)",
+                BpSpec::Line(..) => "no code at that line in the modules loaded so far (it would be placed when a library that has it loads)",
+                BpSpec::Addr(_) if r.addr_pending.iter().any(|(q, _)| *q == p) => "no such symbol in the modules loaded so far (it would be placed when a library that has it loads)",
                 BpSpec::Addr(_) => "the breakpoint could not be inserted",
             };
-            r.notes.push(format!("{} {}: {what}", info.label(), info.at));
-        }
-    }
+            (p, what)
+        })
+        .collect();
     let out_from = s.output_len();
     s.output_mark = out_from;
     drop(s);
@@ -1640,6 +1757,12 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
     let event = s.current.as_ref().map(|c| c.id);
     let hits = r.engine.hits.max(1) as f64;
     let mut all_notes = notes;
+    for (p, what) in unplaced {
+        let info = &r.probes[p];
+        if info.locations == 0 {
+            all_notes.push(format!("{} {}: {what}", info.label(), info.at));
+        }
+    }
     all_notes.append(&mut r.notes);
     if r.user_passes > 0 {
         all_notes.push(format!("breakpoints and watchpoints set with `ldb break`/`ldb watch` were passed {} (they do not stop an experiment)", counted(r.user_passes, "time")));
@@ -1692,6 +1815,14 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
     Ok(doc)
 }
 
+/// The fix of an expression of a probe that compiles nowhere (`m`, the compiler's message).
+fn expr_fix(m: &str, at: &str) -> String {
+    if m.contains("expression too long") || m.contains("expression too complex") {
+        return "shorten it: compare several bytes at once through a cast (*(long *)a->name != *(long *)b->name), or make a part a capture".to_string();
+    }
+    format!("ldb break {at} then ldb run, and try it with ldb print (the names in scope: ldb locals, ldb args)")
+}
+
 /// A refusal before running: an expression that compiles at none of its probe's sites.
 fn refuse(r: &Running) -> Option<Failure> {
     for (p, info) in r.probes.iter().enumerate() {
@@ -1710,7 +1841,7 @@ fn refuse(r: &Running) -> Option<Failure> {
                 let m = all[0].0.clone().flatten().unwrap_or_default();
                 return Some(
                     Failure::new("usage", format!("the condition of {} at {} cannot be evaluated: {m}\n  if {c}", info.label(), info.where_.clone().unwrap_or_else(|| info.at.clone())))
-                        .fix(format!("ldb break {} then ldb run, and try it with ldb print (the names in scope: ldb locals, ldb args)", info.at)),
+                        .fix(expr_fix(&m, &info.at)),
                 );
             }
         }
@@ -1729,7 +1860,7 @@ fn refuse(r: &Running) -> Option<Failure> {
                 let m = all[0].1.get(k).cloned().flatten().unwrap_or_default();
                 return Some(
                     Failure::new("usage", format!("capture {cap:?} of {} at {} cannot be evaluated: {m}", info.label(), info.where_.clone().unwrap_or_else(|| info.at.clone())))
-                        .fix(format!("ldb break {} then ldb run, and try it with ldb print (the names in scope: ldb locals, ldb args)", info.at)),
+                        .fix(expr_fix(&m, &info.at)),
                 );
             }
         }
@@ -2040,10 +2171,21 @@ fn row_items(d: &Done, p: usize) -> Vec<Item> {
         return Vec::new();
     }
     let all = rows.len() as u64 == ps.recorded;
-    let mut out = vec![Item::new(
-        if all { format!("rows {} (all {}):", info.label(), rows.len()) } else { format!("rows {} (first {}, last {} of {}):", info.label(), ps.nfirst, rows.len() - ps.nfirst, ps.recorded) },
-        Json::obj().with("probe", info.id.as_str()).with("rows", rows.len()).with("recorded", ps.recorded),
-    )];
+    let head = if all { format!("rows {} (all {}):", info.label(), rows.len()) } else { format!("rows {} (first {}, last {} of {}):", info.label(), ps.nfirst, rows.len() - ps.nfirst, ps.recorded) };
+    if info.caps.is_empty() && d.engine.plan.depth[p] == 0 {
+        // Nothing captured: the hits and their threads on one line.
+        let mut threads: Vec<u32> = rows.iter().map(|r| r.thread).collect();
+        threads.sort_unstable();
+        threads.dedup();
+        let refs: Vec<String> = rows.iter().map(|r| if threads.len() > 1 { format!("{} t{}", hit_ref(r.seq), r.thread) } else { hit_ref(r.seq) }).collect();
+        let t = if threads.len() == 1 { format!(" (t{})", threads[0]) } else { String::new() };
+        let ids: Vec<Json> = rows.iter().map(|r| Json::from(format!("x{}.{}", d.id, r.seq))).collect();
+        return vec![Item::new(
+            format!("{head} {}{t}", refs.join(" ")),
+            Json::obj().with("probe", info.id.as_str()).with("rows", rows.len()).with("recorded", ps.recorded).with("hits", Json::Arr(ids)),
+        )];
+    }
+    let mut out = vec![Item::new(head, Json::obj().with("probe", info.id.as_str()).with("rows", rows.len()).with("recorded", ps.recorded))];
     for r in rows {
         let mut t = format!("  {} t{}", hit_ref(r.seq), r.thread);
         let mut vals = Json::obj();
@@ -2370,4 +2512,23 @@ fn hit_doc(d: &Done, h: u64) -> CmdResult {
     }
     doc.note(format!("note: values as captured at that hit; the program has run on since (x{} ended at {})", d.id, d.event.map(|e| format!("e{e}")).unwrap_or_else(|| "?".into())));
     Ok(doc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::elide_template_args as e;
+
+    #[test]
+    fn template_arguments_are_elided() {
+        assert_eq!(e("std::function<void(const ExecReport&)>::operator()"), "std::function<…>::operator()");
+        assert_eq!(
+            e("std::_Function_handler<void(Order*), Engine::Engine(const RefData&)::<lambda(Order*)> >::_M_invoke"),
+            "std::_Function_handler<…>::_M_invoke"
+        );
+        assert_eq!(e("std::vector<unsigned int, std::allocator<unsigned int> >::push_back"), "std::vector<…>::push_back");
+        assert_eq!(e("std::operator<< <char>"), "std::operator<< <…>");
+        assert_eq!(e("std::unique_ptr<T>::operator->"), "std::unique_ptr<…>::operator->");
+        assert_eq!(e("std::less<int>::operator<"), "std::less<…>::operator<");
+        assert_eq!(e("std::broken<"), "std::broken<");
+    }
 }
