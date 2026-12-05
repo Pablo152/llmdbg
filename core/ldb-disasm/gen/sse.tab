@@ -1,0 +1,428 @@
+# Legacy-encoded MMX, SSE to SSE4.2, AES, PCLMUL, SHA, GFNI, SSE4a and
+# 3DNow!, written from the Intel SDM vol. 2 (appendix A tables A-3 to A-5
+# and the instruction pages) and the AMD APM vol. 3 and 4. The prefix
+# column is the mandatory prefix: `-` none (MMX register forms for the
+# integer opcodes), 66 (xmm forms), F3, F2.
+
+# ---- 0F map ---------------------------------------------------------------
+
+L.1 - 10 movups Vx,Wx
+L.1 66 10 movupd Vx,Wx
+L.1 F3 10 movss Vdq,Wss
+L.1 F2 10 movsd Vdq,Wsd
+L.1 - 11 movups Wx,Vx
+L.1 66 11 movupd Wx,Vx
+L.1 F3 11 movss Wss,Vdq
+L.1 F2 11 movsd Wsd,Vdq
+L.1 - 12 m movlps Vdq,Mq
+L.1 - 12 r movhlps Vdq,Udq
+L.1 66 12 m movlpd Vdq,Mq
+L.1 F3 12 movsldup Vx,Wx
+L.1 F2 12 movddup Vx,Wsd
+L.1 - 13 m movlps Mq,Vdq
+L.1 66 13 m movlpd Mq,Vdq
+L.1 - 14 unpcklps Vx,Wx
+L.1 66 14 unpcklpd Vx,Wx
+L.1 - 15 unpckhps Vx,Wx
+L.1 66 15 unpckhpd Vx,Wx
+L.1 - 16 m movhps Vdq,Mq
+L.1 - 16 r movlhps Vdq,Udq
+L.1 66 16 m movhpd Vdq,Mq
+L.1 F3 16 movshdup Vx,Wx
+L.1 - 17 m movhps Mq,Vdq
+L.1 66 17 m movhpd Mq,Vdq
+L.1 - 28 movaps Vx,Wx
+L.1 66 28 movapd Vx,Wx
+L.1 - 29 movaps Wx,Vx
+L.1 66 29 movapd Wx,Vx
+L.1 - 2A cvtpi2ps Vdq,Qq
+L.1 66 2A cvtpi2pd Vdq,Qq
+L.1 F3 2A cvtsi2ss Vdq,Ey
+L.1 F2 2A cvtsi2sd Vdq,Ey
+L.1 - 2B m movntps Mx,Vx
+L.1 66 2B m movntpd Mx,Vx
+L.1 - 2C cvttps2pi Pq,Wsd
+L.1 66 2C cvttpd2pi Pq,Wx
+L.1 F3 2C cvttss2si Gy,Wss
+L.1 F2 2C cvttsd2si Gy,Wsd
+L.1 - 2D cvtps2pi Pq,Wsd
+L.1 66 2D cvtpd2pi Pq,Wx
+L.1 F3 2D cvtss2si Gy,Wss
+L.1 F2 2D cvtsd2si Gy,Wsd
+L.1 - 2E ucomiss Vdq,Wss
+L.1 66 2E ucomisd Vdq,Wsd
+L.1 - 2F comiss Vdq,Wss
+L.1 66 2F comisd Vdq,Wsd
+L.1 - 50 r movmskps Gy,Ux
+L.1 66 50 r movmskpd Gy,Ux
+L.1 - 51 sqrtps Vx,Wx
+L.1 66 51 sqrtpd Vx,Wx
+L.1 F3 51 sqrtss Vdq,Wss
+L.1 F2 51 sqrtsd Vdq,Wsd
+L.1 - 52 rsqrtps Vx,Wx
+L.1 F3 52 rsqrtss Vdq,Wss
+L.1 - 53 rcpps Vx,Wx
+L.1 F3 53 rcpss Vdq,Wss
+L.1 - 54 andps Vx,Wx
+L.1 66 54 andpd Vx,Wx
+L.1 - 55 andnps Vx,Wx
+L.1 66 55 andnpd Vx,Wx
+L.1 - 56 orps Vx,Wx
+L.1 66 56 orpd Vx,Wx
+L.1 - 57 xorps Vx,Wx
+L.1 66 57 xorpd Vx,Wx
+L.1 - 58 addps Vx,Wx
+L.1 66 58 addpd Vx,Wx
+L.1 F3 58 addss Vdq,Wss
+L.1 F2 58 addsd Vdq,Wsd
+L.1 - 59 mulps Vx,Wx
+L.1 66 59 mulpd Vx,Wx
+L.1 F3 59 mulss Vdq,Wss
+L.1 F2 59 mulsd Vdq,Wsd
+L.1 - 5A cvtps2pd Vx,Wxh
+L.1 66 5A cvtpd2ps Vdq,Wx
+L.1 F3 5A cvtss2sd Vdq,Wss
+L.1 F2 5A cvtsd2ss Vdq,Wsd
+L.1 - 5B cvtdq2ps Vx,Wx
+L.1 66 5B cvtps2dq Vx,Wx
+L.1 F3 5B cvttps2dq Vx,Wx
+L.1 - 5C subps Vx,Wx
+L.1 66 5C subpd Vx,Wx
+L.1 F3 5C subss Vdq,Wss
+L.1 F2 5C subsd Vdq,Wsd
+L.1 - 5D minps Vx,Wx
+L.1 66 5D minpd Vx,Wx
+L.1 F3 5D minss Vdq,Wss
+L.1 F2 5D minsd Vdq,Wsd
+L.1 - 5E divps Vx,Wx
+L.1 66 5E divpd Vx,Wx
+L.1 F3 5E divss Vdq,Wss
+L.1 F2 5E divsd Vdq,Wsd
+L.1 - 5F maxps Vx,Wx
+L.1 66 5F maxpd Vx,Wx
+L.1 F3 5F maxss Vdq,Wss
+L.1 F2 5F maxsd Vdq,Wsd
+L.1 - 60 punpcklbw Pq,Qd
+L.1 66 60 punpcklbw Vx,Wx
+L.1 - 61 punpcklwd Pq,Qd
+L.1 66 61 punpcklwd Vx,Wx
+L.1 - 62 punpckldq Pq,Qd
+L.1 66 62 punpckldq Vx,Wx
+L.1 - 63 packsswb Pq,Qq
+L.1 66 63 packsswb Vx,Wx
+L.1 - 64 pcmpgtb Pq,Qq
+L.1 66 64 pcmpgtb Vx,Wx
+L.1 - 65 pcmpgtw Pq,Qq
+L.1 66 65 pcmpgtw Vx,Wx
+L.1 - 66 pcmpgtd Pq,Qq
+L.1 66 66 pcmpgtd Vx,Wx
+L.1 - 67 packuswb Pq,Qq
+L.1 66 67 packuswb Vx,Wx
+L.1 - 68 punpckhbw Pq,Qq
+L.1 66 68 punpckhbw Vx,Wx
+L.1 - 69 punpckhwd Pq,Qq
+L.1 66 69 punpckhwd Vx,Wx
+L.1 - 6A punpckhdq Pq,Qq
+L.1 66 6A punpckhdq Vx,Wx
+L.1 - 6B packssdw Pq,Qq
+L.1 66 6B packssdw Vx,Wx
+L.1 66 6C punpcklqdq Vx,Wx
+L.1 66 6D punpckhqdq Vx,Wx
+L.1 - 6E W1 movq Pq,Eq
+L.1 - 6E movd Pq,Ed
+L.1 66 6E W1 movq Vdq,Eq
+L.1 66 6E movd Vdq,Ed
+L.1 - 6F movq Pq,Qq
+L.1 66 6F movdqa Vx,Wx
+L.1 F3 6F movdqu Vx,Wx
+L.1 - 70 pshufw Pq,Qq,Ib
+L.1 66 70 pshufd Vx,Wx,Ib
+L.1 F3 70 pshufhw Vx,Wx,Ib
+L.1 F2 70 pshuflw Vx,Wx,Ib
+# Groups 12, 13, 14
+L.1 - 71 /2 r psrlw Nq,Ib
+L.1 66 71 /2 r psrlw Ux,Ib
+L.1 - 71 /4 r psraw Nq,Ib
+L.1 66 71 /4 r psraw Ux,Ib
+L.1 - 71 /6 r psllw Nq,Ib
+L.1 66 71 /6 r psllw Ux,Ib
+L.1 - 72 /2 r psrld Nq,Ib
+L.1 66 72 /2 r psrld Ux,Ib
+L.1 - 72 /4 r psrad Nq,Ib
+L.1 66 72 /4 r psrad Ux,Ib
+L.1 - 72 /6 r pslld Nq,Ib
+L.1 66 72 /6 r pslld Ux,Ib
+L.1 - 73 /2 r psrlq Nq,Ib
+L.1 66 73 /2 r psrlq Ux,Ib
+L.1 66 73 /3 r psrldq Ux,Ib
+L.1 - 73 /6 r psllq Nq,Ib
+L.1 66 73 /6 r psllq Ux,Ib
+L.1 66 73 /7 r pslldq Ux,Ib
+L.1 - 74 pcmpeqb Pq,Qq
+L.1 66 74 pcmpeqb Vx,Wx
+L.1 - 75 pcmpeqw Pq,Qq
+L.1 66 75 pcmpeqw Vx,Wx
+L.1 - 76 pcmpeqd Pq,Qq
+L.1 66 76 pcmpeqd Vx,Wx
+L.1 - 77 emms
+L.1 - 78 vmread Eq,Gq
+L.1 66 78 /0 r extrq Udq,Ib,I2b
+L.1 F2 78 r insertq Vdq,Udq,Ib,I2b
+L.1 - 79 vmwrite Gq,Eq
+L.1 66 79 r extrq Vdq,Udq
+L.1 F2 79 r insertq Vdq,Udq
+L.1 66 7C haddpd Vx,Wx
+L.1 F2 7C haddps Vx,Wx
+L.1 66 7D hsubpd Vx,Wx
+L.1 F2 7D hsubps Vx,Wx
+L.1 - 7E W1 movq Eq,Pq
+L.1 - 7E movd Ed,Pq
+L.1 66 7E W1 movq Eq,Vdq
+L.1 66 7E movd Ed,Vdq
+L.1 F3 7E movq Vdq,Wsd
+L.1 - 7F movq Qq,Pq
+L.1 66 7F movdqa Wx,Vx
+L.1 F3 7F movdqu Wx,Vx
+L.1 - C2 cmpps Vx,Wx,Ib | cmp
+L.1 66 C2 cmppd Vx,Wx,Ib | cmp
+L.1 F3 C2 cmpss Vdq,Wss,Ib | cmp
+L.1 F2 C2 cmpsd Vdq,Wsd,Ib | cmp
+L.1 - C4 pinsrw Pq,Edw,Ib
+L.1 66 C4 pinsrw Vdq,Edw,Ib
+L.1 - C5 r pextrw Gd,Nq,Ib
+L.1 66 C5 r pextrw Gd,Udq,Ib
+L.1 - C6 shufps Vx,Wx,Ib
+L.1 66 C6 shufpd Vx,Wx,Ib
+L.1 66 D0 addsubpd Vx,Wx
+L.1 F2 D0 addsubps Vx,Wx
+L.1 - D1 psrlw Pq,Qq
+L.1 66 D1 psrlw Vx,Wdq
+L.1 - D2 psrld Pq,Qq
+L.1 66 D2 psrld Vx,Wdq
+L.1 - D3 psrlq Pq,Qq
+L.1 66 D3 psrlq Vx,Wdq
+L.1 - D4 paddq Pq,Qq
+L.1 66 D4 paddq Vx,Wx
+L.1 - D5 pmullw Pq,Qq
+L.1 66 D5 pmullw Vx,Wx
+L.1 66 D6 movq Wsd,Vdq
+L.1 F3 D6 r movq2dq Vdq,Nq
+L.1 F2 D6 r movdq2q Pq,Udq
+L.1 - D7 r pmovmskb Gy,Nq
+L.1 66 D7 r pmovmskb Gy,Ux
+L.1 - D8 psubusb Pq,Qq
+L.1 66 D8 psubusb Vx,Wx
+L.1 - D9 psubusw Pq,Qq
+L.1 66 D9 psubusw Vx,Wx
+L.1 - DA pminub Pq,Qq
+L.1 66 DA pminub Vx,Wx
+L.1 - DB pand Pq,Qq
+L.1 66 DB pand Vx,Wx
+L.1 - DC paddusb Pq,Qq
+L.1 66 DC paddusb Vx,Wx
+L.1 - DD paddusw Pq,Qq
+L.1 66 DD paddusw Vx,Wx
+L.1 - DE pmaxub Pq,Qq
+L.1 66 DE pmaxub Vx,Wx
+L.1 - DF pandn Pq,Qq
+L.1 66 DF pandn Vx,Wx
+L.1 - E0 pavgb Pq,Qq
+L.1 66 E0 pavgb Vx,Wx
+L.1 - E1 psraw Pq,Qq
+L.1 66 E1 psraw Vx,Wdq
+L.1 - E2 psrad Pq,Qq
+L.1 66 E2 psrad Vx,Wdq
+L.1 - E3 pavgw Pq,Qq
+L.1 66 E3 pavgw Vx,Wx
+L.1 - E4 pmulhuw Pq,Qq
+L.1 66 E4 pmulhuw Vx,Wx
+L.1 - E5 pmulhw Pq,Qq
+L.1 66 E5 pmulhw Vx,Wx
+L.1 66 E6 cvttpd2dq Vdq,Wx
+L.1 F3 E6 cvtdq2pd Vx,Wxh
+L.1 F2 E6 cvtpd2dq Vdq,Wx
+L.1 - E7 m movntq Mq,Pq
+L.1 66 E7 m movntdq Mx,Vx
+L.1 - E8 psubsb Pq,Qq
+L.1 66 E8 psubsb Vx,Wx
+L.1 - E9 psubsw Pq,Qq
+L.1 66 E9 psubsw Vx,Wx
+L.1 - EA pminsw Pq,Qq
+L.1 66 EA pminsw Vx,Wx
+L.1 - EB por Pq,Qq
+L.1 66 EB por Vx,Wx
+L.1 - EC paddsb Pq,Qq
+L.1 66 EC paddsb Vx,Wx
+L.1 - ED paddsw Pq,Qq
+L.1 66 ED paddsw Vx,Wx
+L.1 - EE pmaxsw Pq,Qq
+L.1 66 EE pmaxsw Vx,Wx
+L.1 - EF pxor Pq,Qq
+L.1 66 EF pxor Vx,Wx
+L.1 F2 F0 m lddqu Vx,M
+L.1 - F1 psllw Pq,Qq
+L.1 66 F1 psllw Vx,Wdq
+L.1 - F2 pslld Pq,Qq
+L.1 66 F2 pslld Vx,Wdq
+L.1 - F3 psllq Pq,Qq
+L.1 66 F3 psllq Vx,Wdq
+L.1 - F4 pmuludq Pq,Qq
+L.1 66 F4 pmuludq Vx,Wx
+L.1 - F5 pmaddwd Pq,Qq
+L.1 66 F5 pmaddwd Vx,Wx
+L.1 - F6 psadbw Pq,Qq
+L.1 66 F6 psadbw Vx,Wx
+L.1 - F7 r maskmovq Pq,Nq
+L.1 66 F7 r maskmovdqu Vdq,Udq
+L.1 - F8 psubb Pq,Qq
+L.1 66 F8 psubb Vx,Wx
+L.1 - F9 psubw Pq,Qq
+L.1 66 F9 psubw Vx,Wx
+L.1 - FA psubd Pq,Qq
+L.1 66 FA psubd Vx,Wx
+L.1 - FB psubq Pq,Qq
+L.1 66 FB psubq Vx,Wx
+L.1 - FC paddb Pq,Qq
+L.1 66 FC paddb Vx,Wx
+L.1 - FD paddw Pq,Qq
+L.1 66 FD paddw Vx,Wx
+L.1 - FE paddd Pq,Qq
+L.1 66 FE paddd Vx,Wx
+
+# ---- 0F 38 ----------------------------------------------------------------
+
+L.2 - 00 pshufb Pq,Qq
+L.2 66 00 pshufb Vx,Wx
+L.2 - 01 phaddw Pq,Qq
+L.2 66 01 phaddw Vx,Wx
+L.2 - 02 phaddd Pq,Qq
+L.2 66 02 phaddd Vx,Wx
+L.2 - 03 phaddsw Pq,Qq
+L.2 66 03 phaddsw Vx,Wx
+L.2 - 04 pmaddubsw Pq,Qq
+L.2 66 04 pmaddubsw Vx,Wx
+L.2 - 05 phsubw Pq,Qq
+L.2 66 05 phsubw Vx,Wx
+L.2 - 06 phsubd Pq,Qq
+L.2 66 06 phsubd Vx,Wx
+L.2 - 07 phsubsw Pq,Qq
+L.2 66 07 phsubsw Vx,Wx
+L.2 - 08 psignb Pq,Qq
+L.2 66 08 psignb Vx,Wx
+L.2 - 09 psignw Pq,Qq
+L.2 66 09 psignw Vx,Wx
+L.2 - 0A psignd Pq,Qq
+L.2 66 0A psignd Vx,Wx
+L.2 - 0B pmulhrsw Pq,Qq
+L.2 66 0B pmulhrsw Vx,Wx
+L.2 66 10 pblendvb Vdq,Wdq,XMM0
+L.2 66 14 blendvps Vdq,Wdq,XMM0
+L.2 66 15 blendvpd Vdq,Wdq,XMM0
+L.2 66 17 ptest Vdq,Wdq
+L.2 - 1C pabsb Pq,Qq
+L.2 66 1C pabsb Vx,Wx
+L.2 - 1D pabsw Pq,Qq
+L.2 66 1D pabsw Vx,Wx
+L.2 - 1E pabsd Pq,Qq
+L.2 66 1E pabsd Vx,Wx
+L.2 66 20 pmovsxbw Vdq,Wsd
+L.2 66 21 pmovsxbd Vdq,Wss
+L.2 66 22 pmovsxbq Vdq,Wsh
+L.2 66 23 pmovsxwd Vdq,Wsd
+L.2 66 24 pmovsxwq Vdq,Wss
+L.2 66 25 pmovsxdq Vdq,Wsd
+L.2 66 28 pmuldq Vx,Wx
+L.2 66 29 pcmpeqq Vx,Wx
+L.2 66 2A m movntdqa Vdq,Mdq
+L.2 66 2B packusdw Vx,Wx
+L.2 66 30 pmovzxbw Vdq,Wsd
+L.2 66 31 pmovzxbd Vdq,Wss
+L.2 66 32 pmovzxbq Vdq,Wsh
+L.2 66 33 pmovzxwd Vdq,Wsd
+L.2 66 34 pmovzxwq Vdq,Wss
+L.2 66 35 pmovzxdq Vdq,Wsd
+L.2 66 37 pcmpgtq Vx,Wx
+L.2 66 38 pminsb Vx,Wx
+L.2 66 39 pminsd Vx,Wx
+L.2 66 3A pminuw Vx,Wx
+L.2 66 3B pminud Vx,Wx
+L.2 66 3C pmaxsb Vx,Wx
+L.2 66 3D pmaxsd Vx,Wx
+L.2 66 3E pmaxuw Vx,Wx
+L.2 66 3F pmaxud Vx,Wx
+L.2 66 40 pmulld Vx,Wx
+L.2 66 41 phminposuw Vdq,Wdq
+L.2 - C8 sha1nexte Vdq,Wdq
+L.2 - C9 sha1msg1 Vdq,Wdq
+L.2 - CA sha1msg2 Vdq,Wdq
+L.2 - CB sha256rnds2 Vdq,Wdq,XMM0
+L.2 - CC sha256msg1 Vdq,Wdq
+L.2 - CD sha256msg2 Vdq,Wdq
+L.2 66 CF gf2p8mulb Vdq,Wdq
+L.2 66 DB aesimc Vdq,Wdq
+L.2 66 DC aesenc Vdq,Wdq
+L.2 66 DD aesenclast Vdq,Wdq
+L.2 66 DE aesdec Vdq,Wdq
+L.2 66 DF aesdeclast Vdq,Wdq
+
+# ---- 0F 3A ----------------------------------------------------------------
+
+L.3 66 08 roundps Vx,Wx,Ib
+L.3 66 09 roundpd Vx,Wx,Ib
+L.3 66 0A roundss Vdq,Wss,Ib
+L.3 66 0B roundsd Vdq,Wsd,Ib
+L.3 66 0C blendps Vx,Wx,Ib
+L.3 66 0D blendpd Vx,Wx,Ib
+L.3 66 0E pblendw Vx,Wx,Ib
+L.3 - 0F palignr Pq,Qq,Ib
+L.3 66 0F palignr Vx,Wx,Ib
+L.3 66 14 pextrb Edb,Vdq,Ib
+L.3 66 15 pextrw Edw,Vdq,Ib
+L.3 66 16 W1 pextrq Eq,Vdq,Ib
+L.3 66 16 pextrd Ed,Vdq,Ib
+L.3 66 17 extractps Egd,Vdq,Ib
+L.3 66 20 pinsrb Vdq,Edb,Ib
+L.3 66 21 insertps Vdq,Wss,Ib
+L.3 66 22 W1 pinsrq Vdq,Eq,Ib
+L.3 66 22 pinsrd Vdq,Ed,Ib
+L.3 66 40 dpps Vx,Wx,Ib
+L.3 66 41 dppd Vdq,Wdq,Ib
+L.3 66 42 mpsadbw Vx,Wx,Ib
+L.3 66 44 pclmulqdq Vdq,Wdq,Ib | pclmul
+L.3 66 60 W1 pcmpestrmq Vdq,Wdq,Ib
+L.3 66 60 pcmpestrm Vdq,Wdq,Ib
+L.3 66 61 W1 pcmpestriq Vdq,Wdq,Ib
+L.3 66 61 pcmpestri Vdq,Wdq,Ib
+L.3 66 62 pcmpistrm Vdq,Wdq,Ib
+L.3 66 63 pcmpistri Vdq,Wdq,Ib
+L.3 - CC sha1rnds4 Vdq,Wdq,Ib
+L.3 66 CE gf2p8affineqb Vdq,Wdq,Ib
+L.3 66 CF gf2p8affineinvqb Vdq,Wdq,Ib
+L.3 66 DF aeskeygenassist Vdq,Wdq,Ib
+
+# ---- 3DNow! (0F 0F /r, suffix byte) --------------------------------------
+
+N.0 - 0C pi2fw Pq,Qq
+N.0 - 0D pi2fd Pq,Qq
+N.0 - 1C pf2iw Pq,Qq
+N.0 - 1D pf2id Pq,Qq
+N.0 - 8A pfnacc Pq,Qq
+N.0 - 8E pfpnacc Pq,Qq
+N.0 - 90 pfcmpge Pq,Qq
+N.0 - 94 pfmin Pq,Qq
+N.0 - 96 pfrcp Pq,Qq
+N.0 - 97 pfrsqrt Pq,Qq
+N.0 - 9A pfsub Pq,Qq
+N.0 - 9E pfadd Pq,Qq
+N.0 - A0 pfcmpgt Pq,Qq
+N.0 - A4 pfmax Pq,Qq
+N.0 - A6 pfrcpit1 Pq,Qq
+N.0 - A7 pfrsqit1 Pq,Qq
+N.0 - AA pfsubr Pq,Qq
+N.0 - AE pfacc Pq,Qq
+N.0 - B0 pfcmpeq Pq,Qq
+N.0 - B4 pfmul Pq,Qq
+N.0 - B6 pfrcpit2 Pq,Qq
+N.0 - B7 pmulhrw Pq,Qq
+N.0 - BB pswapd Pq,Qq
+N.0 - BF pavgusb Pq,Qq

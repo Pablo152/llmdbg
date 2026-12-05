@@ -1,6 +1,6 @@
 /-
 Proofs about the Aeneas translation of `core/ldb-bytes/src/leb128.rs`
-(`Generated/LdbCore.lean`, namespace `ldb_core.ldb_bytes.leb128`).
+(`Generated/LdbBytes.lean`, namespace `ldb_core.ldb_bytes.leb128`).
 
 * L1 (totality): `read_unsigned_total`, `read_signed_total`, `write_unsigned_total`,
   `write_signed_total`.

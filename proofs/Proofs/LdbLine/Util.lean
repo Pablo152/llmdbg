@@ -4,6 +4,7 @@ the instances and `?` specifications `step*` needs, `NotNoProgress`, and the val
 constants of `consts.rs`. The tactics (`step_auto`, `finish_results`, …), `LoopPost`/`loop_spec`
 and the LEB128 `@[step]` lemmas come from `Proofs.Common` and `Proofs.LdbBytes.Leb128`.
 -/
+import Generated.LdbLine
 import Proofs.LdbBytes.Read
 import Proofs.LdbBytes.Leb128
 

@@ -8,6 +8,7 @@ after every byte), for every input. The Rust code reduces only every `NMAX` = 55
 proof of `sum_run` carries zlib's bound `255 n (n + 1) / 2 + (n + 1) (BASE - 1) < 2^32`
 to show that the unreduced `u32` sums never overflow.
 -/
+import Generated.LdbInflate
 import Proofs.Common
 
 open Aeneas Aeneas.Std Result ControlFlow

@@ -1,0 +1,11 @@
+netd: main.o server.o session.o ../lib/libnet.a
+	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+main.o: main.c server.h
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+
+server.o: server.c server.h session.h ../gen/messages.h
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+
+session.o: session.c session.h ../gen/messages.h
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@

@@ -1,6 +1,6 @@
 /-
 Proofs about the Aeneas translation of `core/ldb-elf/src/lib.rs`
-(`Generated/LdbCore.lean`, namespace `ldb_core.ldb_elf`).
+(`Generated/LdbElf.lean`, namespace `ldb_core.ldb_elf`).
 
 L1: every function is total. Each `@[step]` theorem below is a total-correctness triple with
 no precondition, so it says the function returns `ok` for every input (no panic, overflow,
@@ -10,6 +10,7 @@ value, not only one built by `Elf::parse`: they re-check every bound themselves.
 Where it is cheap, the postconditions add memory-safety facts: returned byte slices are
 contiguous sub-lists (`<:+:`) of the file, and returned indices are below the table size.
 -/
+import Generated.LdbElf
 import Proofs.LdbBytes.Read
 
 open Aeneas Aeneas.Std Result ControlFlow

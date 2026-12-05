@@ -4,7 +4,7 @@ listed, and every declaration of the proof modules under `Proofs.LdbDwarf`, depe
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbDwarf.Total
+import Proofs.LdbDwarf
 
 -- L1, plain statements (Proofs/LdbDwarf/Total.lean)
 #assert_standard_axioms

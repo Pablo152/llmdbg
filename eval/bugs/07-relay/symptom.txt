@@ -1,0 +1,34 @@
+relay hangs when replaying the edge-7 trace
+===========================================
+
+relay replays a recorded request trace through the edge relay's two-tier
+cache so we can size the first-tier cache. With the default settings it
+should finish the bundled one-minute trace in about a second and a half,
+printing a status line every 50 ms. Since the latest changes it never
+finishes.
+
+Command (from this directory):
+
+    ./build/relay data/trace.txt
+
+What happens:
+
+    relay: 6000 requests from data/trace.txt, 4 workers
+    relay: cache 128 entries, tier2 write 250 us / read 60 us, origin 400 us
+
+and then nothing more. The process stays alive, using no CPU, until it is
+killed (we waited several minutes). Almost always no status line is printed
+at all; once in a while one status line appears before it stops. Same with
+and without ASLR.
+
+Expected: status lines such as
+
+    [   50 ms] requests   427  hit  48.9%  tier2   2.8%  origin  48.7%  evicted    88  cache 128 obj  853.4 kB  p50 0.48 ms  p99 1.56 ms
+    [  100 ms] requests   738  hit  52.3%  tier2   8.0%  origin  40.0%  evicted   221  cache 128 obj  816.5 kB  p50 0.00 ms  p99 1.80 ms
+
+every 50 ms, then a final status line and
+
+    relay: done: 6000 requests in 1.52 s, 2550 evictions, 766 objects in tier2
+
+after roughly 1.5 seconds, exit status 0. (Timings, hit rates and eviction
+counts vary a little between runs.)

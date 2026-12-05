@@ -1,0 +1,16 @@
+object uart.o
+section .text.uart    code   0x1e8 align=4
+section .data.uart    data   0x10  align=4
+section .bss.uart     bss    0x108 align=4
+
+symbol uart_init    .text.uart  0x0   global func
+symbol uart_write   .text.uart  0x74  global func
+symbol uart_getc    .text.uart  0x110 global func
+symbol uart_irq     .text.uart  0x150 global func
+symbol uart_config  .data.uart  0x0   local object
+symbol uart_rx_ring .bss.uart   0x0   local object
+
+reloc .text.uart 0x08  call system_clock_hz
+reloc .text.uart 0x14  abs32 uart_config
+reloc .text.uart 0x80  abs32 uart_rx_ring
+reloc .text.uart 0x158 abs32 uart_rx_ring

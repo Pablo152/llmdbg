@@ -1,0 +1,8 @@
+object crc.o
+section .text.crc     code   0x88  align=4
+section .rodata.crc   rodata 0x400 align=4
+
+symbol crc32       .text.crc   0x0  global func
+symbol crc32_table .rodata.crc 0x0  local object
+
+reloc .text.crc 0x0c pcrel32 crc32_table

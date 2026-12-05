@@ -1,0 +1,743 @@
+# Legacy maps: one-byte (L.0), 0F (L.1), 0F 38 (L.2), 0F 3A (L.3), 64-bit
+# mode. Written from the Intel SDM vol. 2, appendix A (opcode map tables A-2
+# to A-6, group table A-6, x87 tables A-7 to A-22) and the AMD APM vol. 3,
+# appendix A. SSE/MMX opcodes of the 0F maps are in sse.tab.
+#
+# Within one key (map, prefix column, opcode) entries are tried in order;
+# the first whose conditions hold is taken, so specific forms come first.
+
+# ---- One-byte map ---------------------------------------------------------
+
+L.0 * 00 add Eb,Gb | hlel
+L.0 * 01 add Ev,Gv | hlel
+L.0 * 02 add Gb,Eb
+L.0 * 03 add Gv,Ev
+L.0 * 04 add Ab,Ib
+L.0 * 05 add Av,Iz
+L.0 * 08 or Eb,Gb | hlel
+L.0 * 09 or Ev,Gv | hlel
+L.0 * 0A or Gb,Eb
+L.0 * 0B or Gv,Ev
+L.0 * 0C or Ab,Ib
+L.0 * 0D or Av,Iz
+L.0 * 10 adc Eb,Gb | hlel
+L.0 * 11 adc Ev,Gv | hlel
+L.0 * 12 adc Gb,Eb
+L.0 * 13 adc Gv,Ev
+L.0 * 14 adc Ab,Ib
+L.0 * 15 adc Av,Iz
+L.0 * 18 sbb Eb,Gb | hlel
+L.0 * 19 sbb Ev,Gv | hlel
+L.0 * 1A sbb Gb,Eb
+L.0 * 1B sbb Gv,Ev
+L.0 * 1C sbb Ab,Ib
+L.0 * 1D sbb Av,Iz
+L.0 * 20 and Eb,Gb | hlel
+L.0 * 21 and Ev,Gv | hlel
+L.0 * 22 and Gb,Eb
+L.0 * 23 and Gv,Ev
+L.0 * 24 and Ab,Ib
+L.0 * 25 and Av,Iz
+L.0 * 28 sub Eb,Gb | hlel
+L.0 * 29 sub Ev,Gv | hlel
+L.0 * 2A sub Gb,Eb
+L.0 * 2B sub Gv,Ev
+L.0 * 2C sub Ab,Ib
+L.0 * 2D sub Av,Iz
+L.0 * 30 xor Eb,Gb | hlel
+L.0 * 31 xor Ev,Gv | hlel
+L.0 * 32 xor Gb,Eb
+L.0 * 33 xor Gv,Ev
+L.0 * 34 xor Ab,Ib
+L.0 * 35 xor Av,Iz
+L.0 * 38 cmp Eb,Gb
+L.0 * 39 cmp Ev,Gv
+L.0 * 3A cmp Gb,Eb
+L.0 * 3B cmp Gv,Ev
+L.0 * 3C cmp Ab,Ib
+L.0 * 3D cmp Av,Iz
+L.0 * 50-57 push Zv64
+L.0 * 58-5F pop Zv64
+L.0 * 63 movsxd Gv,Ed | d16
+L.0 * 68 o16 pushw Iz64
+L.0 * 68 push Iz64
+L.0 * 69 imul Gv,Ev,Iz
+L.0 * 6A o16 pushw Ibs64
+L.0 * 6A push Ibs64
+L.0 * 6B imul Gv,Ev,Ibs
+L.0 * 6C ins Yb,DX | rep
+L.0 * 6D ins Yz,DX | rep
+L.0 * 6E outs DX,Xb | rep
+L.0 * 6F outs DX,Xz | rep
+L.0 * 70 jo Jb | bnd
+L.0 * 71 jno Jb | bnd
+L.0 * 72 jb Jb | bnd
+L.0 * 73 jae Jb | bnd
+L.0 * 74 je Jb | bnd
+L.0 * 75 jne Jb | bnd
+L.0 * 76 jbe Jb | bnd
+L.0 * 77 ja Jb | bnd
+L.0 * 78 js Jb | bnd
+L.0 * 79 jns Jb | bnd
+L.0 * 7A jp Jb | bnd
+L.0 * 7B jnp Jb | bnd
+L.0 * 7C jl Jb | bnd
+L.0 * 7D jge Jb | bnd
+L.0 * 7E jle Jb | bnd
+L.0 * 7F jg Jb | bnd
+# Group 1
+L.0 * 80 /0 add Eb,Ib | hlel
+L.0 * 80 /1 or Eb,Ib | hlel
+L.0 * 80 /2 adc Eb,Ib | hlel
+L.0 * 80 /3 sbb Eb,Ib | hlel
+L.0 * 80 /4 and Eb,Ib | hlel
+L.0 * 80 /5 sub Eb,Ib | hlel
+L.0 * 80 /6 xor Eb,Ib | hlel
+L.0 * 80 /7 cmp Eb,Ib
+L.0 * 81 /0 add Ev,Iz | hlel
+L.0 * 81 /1 or Ev,Iz | hlel
+L.0 * 81 /2 adc Ev,Iz | hlel
+L.0 * 81 /3 sbb Ev,Iz | hlel
+L.0 * 81 /4 and Ev,Iz | hlel
+L.0 * 81 /5 sub Ev,Iz | hlel
+L.0 * 81 /6 xor Ev,Iz | hlel
+L.0 * 81 /7 cmp Ev,Iz
+L.0 * 83 /0 add Ev,Ibs | hlel
+L.0 * 83 /1 or Ev,Ibs | hlel
+L.0 * 83 /2 adc Ev,Ibs | hlel
+L.0 * 83 /3 sbb Ev,Ibs | hlel
+L.0 * 83 /4 and Ev,Ibs | hlel
+L.0 * 83 /5 sub Ev,Ibs | hlel
+L.0 * 83 /6 xor Ev,Ibs | hlel
+L.0 * 83 /7 cmp Ev,Ibs
+L.0 * 84 test Eb,Gb
+L.0 * 85 test Ev,Gv
+L.0 * 86 xchg Eb,Gb | hlex
+L.0 * 87 xchg Ev,Gv | hlex
+L.0 * 88 mov Eb,Gb | hles
+L.0 * 89 mov Ev,Gv | hles
+L.0 * 8A mov Gb,Eb
+L.0 * 8B mov Gv,Ev
+L.0 * 8C mov Evw,Sw
+L.0 * 8D lea Gv,M
+L.0 * 8E mov Sw,Evw
+L.0 * 8F /0 pop Ev64
+L.0 F3 90 B0 pause
+L.0 * 90 B0 o16 xchg Zv,Av
+L.0 * 90 B0 nop
+L.0 * 90 xchg Zv,Av
+L.0 * 91-97 xchg Zv,Av
+L.0 * 98 o16 cbw
+L.0 * 98 o32 cwde
+L.0 * 98 o64 cdqe
+L.0 * 99 o16 cwd
+L.0 * 99 o32 cdq
+L.0 * 99 o64 cqo
+L.0 * 9B fwait
+L.0 * 9C o16 pushfw
+L.0 * 9C pushf
+L.0 * 9D o16 popfw
+L.0 * 9D popf
+L.0 * 9E sahf
+L.0 * 9F lahf
+L.0 * A0 a64 movabs Ab,Ob
+L.0 * A0 mov Ab,Ob
+L.0 * A1 a64 movabs Av,Ov
+L.0 * A1 mov Av,Ov
+L.0 * A2 a64 movabs Ob,Ab
+L.0 * A2 mov Ob,Ab
+L.0 * A3 a64 movabs Ov,Av
+L.0 * A3 mov Ov,Av
+L.0 * A4 movs Yb,Xb | rep
+L.0 * A5 movs Yv,Xv | rep
+L.0 * A6 cmps Xb,Yb | repz
+L.0 * A7 cmps Xv,Yv | repz
+L.0 * A8 test Ab,Ib
+L.0 * A9 test Av,Iz
+L.0 * AA stos Yb,Ab | rep
+L.0 * AB stos Yv,Av | rep
+L.0 * AC lods Ab,Xb | rep
+L.0 * AD lods Av,Xv | rep
+L.0 * AE scas Ab,Yb | repz
+L.0 * AF scas Av,Yv | repz
+L.0 * B0-B7 mov Zb,Ib
+L.0 * B8-BF o64 movabs Zv,Iv
+L.0 * B8-BF mov Zv,Iv
+# Group 2
+L.0 * C0 /0 rol Eb,Ib
+L.0 * C0 /1 ror Eb,Ib
+L.0 * C0 /2 rcl Eb,Ib
+L.0 * C0 /3 rcr Eb,Ib
+L.0 * C0 /4 shl Eb,Ib
+L.0 * C0 /5 shr Eb,Ib
+L.0 * C0 /6 shl Eb,Ib
+L.0 * C0 /7 sar Eb,Ib
+L.0 * C1 /0 rol Ev,Ib
+L.0 * C1 /1 ror Ev,Ib
+L.0 * C1 /2 rcl Ev,Ib
+L.0 * C1 /3 rcr Ev,Ib
+L.0 * C1 /4 shl Ev,Ib
+L.0 * C1 /5 shr Ev,Ib
+L.0 * C1 /6 shl Ev,Ib
+L.0 * C1 /7 sar Ev,Ib
+L.0 * C2 o16 retw Iw | bnd
+L.0 * C2 ret Iw | bnd
+L.0 * C3 o16 retw | bnd
+L.0 * C3 ret | bnd
+# Group 11
+L.0 * C6 /7 rm=0 xabort Ib
+L.0 * C6 /0 mov Eb,Ib | hles
+L.0 * C7 /7 rm=0 xbegin Jz
+L.0 * C7 /0 mov Ev,Iz | hles
+L.0 * C8 o16 enterw Iw,I2b
+L.0 * C8 enter Iw,I2b
+L.0 * C9 o16 leavew
+L.0 * C9 leave
+L.0 * CA o16 retfw Iw
+L.0 * CA o64 retfq Iw
+L.0 * CA retf Iw
+L.0 * CB o16 retfw
+L.0 * CB o64 retfq
+L.0 * CB retf
+L.0 * CC int3
+L.0 * CD int Ib
+L.0 * CF o16 iretw
+L.0 * CF o64 iretq
+L.0 * CF iret
+L.0 * D0 /0 rol Eb,1
+L.0 * D0 /1 ror Eb,1
+L.0 * D0 /2 rcl Eb,1
+L.0 * D0 /3 rcr Eb,1
+L.0 * D0 /4 shl Eb,1
+L.0 * D0 /5 shr Eb,1
+L.0 * D0 /6 shl Eb,1
+L.0 * D0 /7 sar Eb,1
+L.0 * D1 /0 rol Ev,1
+L.0 * D1 /1 ror Ev,1
+L.0 * D1 /2 rcl Ev,1
+L.0 * D1 /3 rcr Ev,1
+L.0 * D1 /4 shl Ev,1
+L.0 * D1 /5 shr Ev,1
+L.0 * D1 /6 shl Ev,1
+L.0 * D1 /7 sar Ev,1
+L.0 * D2 /0 rol Eb,CL
+L.0 * D2 /1 ror Eb,CL
+L.0 * D2 /2 rcl Eb,CL
+L.0 * D2 /3 rcr Eb,CL
+L.0 * D2 /4 shl Eb,CL
+L.0 * D2 /5 shr Eb,CL
+L.0 * D2 /6 shl Eb,CL
+L.0 * D2 /7 sar Eb,CL
+L.0 * D3 /0 rol Ev,CL
+L.0 * D3 /1 ror Ev,CL
+L.0 * D3 /2 rcl Ev,CL
+L.0 * D3 /3 rcr Ev,CL
+L.0 * D3 /4 shl Ev,CL
+L.0 * D3 /5 shr Ev,CL
+L.0 * D3 /6 shl Ev,CL
+L.0 * D3 /7 sar Ev,CL
+L.0 * D6 udb
+L.0 * D7 xlat Xlat
+L.0 * E0 loopne Jb
+L.0 * E1 loope Jb
+L.0 * E2 loop Jb
+L.0 * E3 a32 jecxz Jb
+L.0 * E3 jrcxz Jb
+L.0 * E4 in Ab,Ib
+L.0 * E5 in Az,Ib
+L.0 * E6 out Ib,Ab
+L.0 * E7 out Ib,Az
+L.0 * E8 o16 callw Jz | bnd
+L.0 * E8 call Jz | bnd
+L.0 * E9 o16 jmpw Jz | bnd
+L.0 * E9 jmp Jz | bnd
+L.0 * EB jmp Jb | bnd
+L.0 * EC in Ab,DX
+L.0 * ED in Az,DX
+L.0 * EE out DX,Ab
+L.0 * EF out DX,Az
+L.0 * F1 int1
+L.0 * F4 hlt
+L.0 * F5 cmc
+# Group 3
+L.0 * F6 /0 test Eb,Ib
+L.0 * F6 /1 test Eb,Ib
+L.0 * F6 /2 not Eb | hlel
+L.0 * F6 /3 neg Eb | hlel
+L.0 * F6 /4 mul Eb
+L.0 * F6 /5 imul Eb
+L.0 * F6 /6 div Eb
+L.0 * F6 /7 idiv Eb
+L.0 * F7 /0 test Ev,Iz
+L.0 * F7 /1 test Ev,Iz
+L.0 * F7 /2 not Ev | hlel
+L.0 * F7 /3 neg Ev | hlel
+L.0 * F7 /4 mul Ev
+L.0 * F7 /5 imul Ev
+L.0 * F7 /6 div Ev
+L.0 * F7 /7 idiv Ev
+L.0 * F8 clc
+L.0 * F9 stc
+L.0 * FA cli
+L.0 * FB sti
+L.0 * FC cld
+L.0 * FD std
+# Groups 4 and 5
+L.0 * FE /0 inc Eb | hlel
+L.0 * FE /1 dec Eb | hlel
+L.0 * FF /0 inc Ev | hlel
+L.0 * FF /1 dec Ev | hlel
+L.0 * FF /2 call Ev64 | bnd notrack
+L.0 * FF /3 call Mfp
+L.0 * FF /4 jmp Ev64 | bnd notrack
+L.0 * FF /5 jmp Mfp
+L.0 * FF /6 push Ev64
+
+# ---- x87 (D8-DF): memory forms, then register forms -----------------------
+
+L.0 * D8 /0 m fadd Md
+L.0 * D8 /1 m fmul Md
+L.0 * D8 /2 m fcom Md
+L.0 * D8 /3 m fcomp Md
+L.0 * D8 /4 m fsub Md
+L.0 * D8 /5 m fsubr Md
+L.0 * D8 /6 m fdiv Md
+L.0 * D8 /7 m fdivr Md
+L.0 * D8 /0 r fadd ST,STi
+L.0 * D8 /1 r fmul ST,STi
+L.0 * D8 /2 r fcom STi
+L.0 * D8 /3 r fcomp STi
+L.0 * D8 /4 r fsub ST,STi
+L.0 * D8 /5 r fsubr ST,STi
+L.0 * D8 /6 r fdiv ST,STi
+L.0 * D8 /7 r fdivr ST,STi
+L.0 * D9 /0 m fld Md
+L.0 * D9 /2 m fst Md
+L.0 * D9 /3 m fstp Md
+L.0 * D9 /4 m o16 fldenvw M
+L.0 * D9 /4 m fldenv M
+L.0 * D9 /5 m fldcw Mw
+L.0 * D9 /6 m o16 fnstenvw M
+L.0 * D9 /6 m fnstenv M
+L.0 * D9 /7 m fnstcw Mw
+L.0 * D9 /0 r fld STi
+L.0 * D9 /1 r fxch STi
+L.0 * D9 rm=0 /2 fnop
+L.0 * D9 rm=0 /4 fchs
+L.0 * D9 rm=1 /4 fabs
+L.0 * D9 rm=4 /4 ftst
+L.0 * D9 rm=5 /4 fxam
+L.0 * D9 rm=0 /5 fld1
+L.0 * D9 rm=1 /5 fldl2t
+L.0 * D9 rm=2 /5 fldl2e
+L.0 * D9 rm=3 /5 fldpi
+L.0 * D9 rm=4 /5 fldlg2
+L.0 * D9 rm=5 /5 fldln2
+L.0 * D9 rm=6 /5 fldz
+L.0 * D9 rm=0 /6 f2xm1
+L.0 * D9 rm=1 /6 fyl2x
+L.0 * D9 rm=2 /6 fptan
+L.0 * D9 rm=3 /6 fpatan
+L.0 * D9 rm=4 /6 fxtract
+L.0 * D9 rm=5 /6 fprem1
+L.0 * D9 rm=6 /6 fdecstp
+L.0 * D9 rm=7 /6 fincstp
+L.0 * D9 rm=0 /7 fprem
+L.0 * D9 rm=1 /7 fyl2xp1
+L.0 * D9 rm=2 /7 fsqrt
+L.0 * D9 rm=3 /7 fsincos
+L.0 * D9 rm=4 /7 frndint
+L.0 * D9 rm=5 /7 fscale
+L.0 * D9 rm=6 /7 fsin
+L.0 * D9 rm=7 /7 fcos
+L.0 * DA /0 m fiadd Md
+L.0 * DA /1 m fimul Md
+L.0 * DA /2 m ficom Md
+L.0 * DA /3 m ficomp Md
+L.0 * DA /4 m fisub Md
+L.0 * DA /5 m fisubr Md
+L.0 * DA /6 m fidiv Md
+L.0 * DA /7 m fidivr Md
+L.0 * DA /0 r fcmovb ST,STi
+L.0 * DA /1 r fcmove ST,STi
+L.0 * DA /2 r fcmovbe ST,STi
+L.0 * DA /3 r fcmovu ST,STi
+L.0 * DA rm=1 /5 fucompp
+L.0 * DB /0 m fild Md
+L.0 * DB /1 m fisttp Md
+L.0 * DB /2 m fist Md
+L.0 * DB /3 m fistp Md
+L.0 * DB /5 m fld Mt
+L.0 * DB /7 m fstp Mt
+L.0 * DB /0 r fcmovnb ST,STi
+L.0 * DB /1 r fcmovne ST,STi
+L.0 * DB /2 r fcmovnbe ST,STi
+L.0 * DB /3 r fcmovnu ST,STi
+L.0 * DB rm=2 /4 fnclex
+L.0 * DB rm=3 /4 fninit
+L.0 * DB /5 r fucomi ST,STi
+L.0 * DB /6 r fcomi ST,STi
+L.0 * DC /0 m fadd Mq
+L.0 * DC /1 m fmul Mq
+L.0 * DC /2 m fcom Mq
+L.0 * DC /3 m fcomp Mq
+L.0 * DC /4 m fsub Mq
+L.0 * DC /5 m fsubr Mq
+L.0 * DC /6 m fdiv Mq
+L.0 * DC /7 m fdivr Mq
+L.0 * DC /0 r fadd STi,ST
+L.0 * DC /1 r fmul STi,ST
+L.0 * DC /4 r fsubr STi,ST
+L.0 * DC /5 r fsub STi,ST
+L.0 * DC /6 r fdivr STi,ST
+L.0 * DC /7 r fdiv STi,ST
+L.0 * DD /0 m fld Mq
+L.0 * DD /1 m fisttp Mq
+L.0 * DD /2 m fst Mq
+L.0 * DD /3 m fstp Mq
+L.0 * DD /4 m o16 frstorw M
+L.0 * DD /4 m frstor M
+L.0 * DD /6 m o16 fnsavew M
+L.0 * DD /6 m fnsave M
+L.0 * DD /7 m fnstsw Mw
+L.0 * DD /0 r ffree STi
+L.0 * DD /2 r fst STi
+L.0 * DD /3 r fstp STi
+L.0 * DD /4 r fucom STi
+L.0 * DD /5 r fucomp STi
+L.0 * DE /0 m fiadd Mw
+L.0 * DE /1 m fimul Mw
+L.0 * DE /2 m ficom Mw
+L.0 * DE /3 m ficomp Mw
+L.0 * DE /4 m fisub Mw
+L.0 * DE /5 m fisubr Mw
+L.0 * DE /6 m fidiv Mw
+L.0 * DE /7 m fidivr Mw
+L.0 * DE /0 r faddp STi,ST
+L.0 * DE /1 r fmulp STi,ST
+L.0 * DE rm=1 /3 fcompp
+L.0 * DE /4 r fsubrp STi,ST
+L.0 * DE /5 r fsubp STi,ST
+L.0 * DE /6 r fdivrp STi,ST
+L.0 * DE /7 r fdivp STi,ST
+L.0 * DF /0 m fild Mw
+L.0 * DF /1 m fisttp Mw
+L.0 * DF /2 m fist Mw
+L.0 * DF /3 m fistp Mw
+L.0 * DF /4 m fbld Mt
+L.0 * DF /5 m fild Mq
+L.0 * DF /6 m fbstp Mt
+L.0 * DF /7 m fistp Mq
+L.0 * DF /0 r ffreep STi
+L.0 * DF rm=0 /4 fnstsw AX
+L.0 * DF /5 r fucomip ST,STi
+L.0 * DF /6 r fcomip ST,STi
+
+# ---- 0F map: system and integer instructions ------------------------------
+
+# Group 6
+L.1 * 00 /0 sldt Evw
+L.1 * 00 /1 str Evw
+L.1 * 00 /2 lldt Evw
+L.1 * 00 /3 ltr Evw
+L.1 * 00 /4 verr Evw
+L.1 * 00 /5 verw Evw
+L.1 F2 00 /6 lkgs Evw
+# Group 7
+L.1 * 01 /0 m sgdt M
+L.1 * 01 /1 m sidt M
+L.1 * 01 /2 m lgdt M
+L.1 * 01 /3 m lidt M
+L.1 * 01 /4 m smsw Ew
+L.1 F3 01 /5 m rstorssp Mq
+L.1 * 01 /6 m lmsw Ew
+L.1 * 01 /7 m invlpg Mb
+L.1 * 01 rm=0 /0 enclv
+L.1 * 01 rm=1 /0 vmcall
+L.1 * 01 rm=2 /0 vmlaunch
+L.1 * 01 rm=3 /0 vmresume
+L.1 * 01 rm=4 /0 vmxoff
+L.1 * 01 rm=5 /0 pconfig
+L.1 - 01 rm=6 /0 wrmsrns
+L.1 * 01 rm=0 /1 monitor
+L.1 * 01 rm=1 /1 mwait
+L.1 * 01 rm=2 /1 clac
+L.1 * 01 rm=3 /1 stac
+L.1 * 01 rm=7 /1 encls
+L.1 * 01 rm=0 /2 xgetbv
+L.1 * 01 rm=1 /2 xsetbv
+L.1 * 01 rm=4 /2 vmfunc
+L.1 * 01 rm=5 /2 xend
+L.1 * 01 rm=6 /2 xtest
+L.1 * 01 rm=7 /2 enclu
+L.1 * 01 rm=0 /3 vmrun
+L.1 * 01 rm=1 /3 vmmcall
+L.1 * 01 rm=2 /3 vmload
+L.1 * 01 rm=3 /3 vmsave
+L.1 * 01 rm=4 /3 stgi
+L.1 * 01 rm=5 /3 clgi
+L.1 * 01 rm=6 /3 skinit
+L.1 * 01 rm=7 /3 invlpga
+L.1 * 01 /4 r smsw Rv
+L.1 F3 01 rm=0 /5 setssbsy
+L.1 F3 01 rm=2 /5 saveprevssp
+L.1 - 01 rm=6 /5 rdpkru
+L.1 - 01 rm=7 /5 wrpkru
+L.1 * 01 /6 r lmsw Rw
+L.1 * 01 rm=0 /7 swapgs
+L.1 * 01 rm=1 /7 rdtscp
+L.1 - 01 rm=2 /7 monitorx
+L.1 - 01 rm=3 /7 mwaitx
+L.1 * 01 rm=4 /7 clzero
+L.1 * 01 rm=5 /7 rdpru
+L.1 * 02 lar Gv,Evw
+L.1 * 03 lsl Gv,Evw
+L.1 * 05 syscall
+L.1 * 06 clts
+L.1 * 07 o64 sysretq
+L.1 * 07 sysretd
+L.1 * 08 invd
+L.1 F3 09 wbnoinvd
+L.1 - 09 wbinvd
+L.1 * 0B ud2
+L.1 * 0D /0 m prefetch Mb
+L.1 * 0D /1 m prefetchw Mb
+L.1 * 0D /2 m prefetchwt1 Mb
+L.1 * 0D m prefetch Mb
+L.1 * 0E femms
+# Group 16 and the hint NOPs
+L.1 * 18 /0 m prefetchnta Mb
+L.1 * 18 /1 m prefetcht0 Mb
+L.1 * 18 /2 m prefetcht1 Mb
+L.1 * 18 /3 m prefetcht2 Mb
+L.1 * 18 /4 m prefetchrst2 Mb
+L.1 * 18 nop Ev | d16
+L.1 F3 18 r nop Ev
+L.1 F3 18 /5 m nop Ev
+L.1 F3 18 /6 m nop Ev
+L.1 F3 18 /7 m nop Ev
+L.1 F2 18 r nop Ev
+L.1 F2 18 /5 m nop Ev
+L.1 F2 18 /6 m nop Ev
+L.1 F2 18 /7 m nop Ev
+L.1 * 19 nop Ev
+L.1 F3 1A r bndcl BG,Rq
+L.1 F2 1A r bndcu BG,Rq
+L.1 66 1A bndmov BG,BE
+L.1 F3 1A m bndcl BG,M
+L.1 F2 1A m bndcu BG,M
+L.1 - 1A m bndldx BG,M | norip
+L.1 * 1A nop Ev
+L.1 F3 1B m bndmk BG,M | norip
+L.1 F2 1B r bndcn BG,Rq
+L.1 F2 1B m bndcn BG,M
+L.1 66 1B bndmov BE,BG
+L.1 - 1B m bndstx M,BG | norip
+L.1 * 1B nop Ev
+L.1 - 1C /0 m cldemote Mb
+L.1 * 1C nop Ev | d16
+L.1 * 1D nop Ev
+L.1 F3 1E rm=2 /7 endbr64
+L.1 F3 1E rm=3 /7 endbr32
+L.1 F3 1E W1 /1 r rdsspq Rq
+L.1 F3 1E /1 r rdsspd Rd
+L.1 * 1E nop Ev | d16
+L.1 * 1F nop Ev
+L.1 * 20 mov Rq,Cq
+L.1 * 21 mov Rq,Dq
+L.1 * 22 mov Cq,Rq
+L.1 * 23 mov Dq,Rq
+L.1 * 30 wrmsr
+L.1 * 31 rdtsc
+L.1 * 32 rdmsr
+L.1 * 33 rdpmc
+L.1 * 34 sysenter
+L.1 * 35 o64 sysexitq
+L.1 * 35 sysexitd
+L.1 * 37 getsec
+L.1 * 40 cmovo Gv,Ev
+L.1 * 41 cmovno Gv,Ev
+L.1 * 42 cmovb Gv,Ev
+L.1 * 43 cmovae Gv,Ev
+L.1 * 44 cmove Gv,Ev
+L.1 * 45 cmovne Gv,Ev
+L.1 * 46 cmovbe Gv,Ev
+L.1 * 47 cmova Gv,Ev
+L.1 * 48 cmovs Gv,Ev
+L.1 * 49 cmovns Gv,Ev
+L.1 * 4A cmovp Gv,Ev
+L.1 * 4B cmovnp Gv,Ev
+L.1 * 4C cmovl Gv,Ev
+L.1 * 4D cmovge Gv,Ev
+L.1 * 4E cmovle Gv,Ev
+L.1 * 4F cmovg Gv,Ev
+L.1 * 80 o16 jow Jz | bnd
+L.1 * 80 jo Jz | bnd
+L.1 * 81 o16 jnow Jz | bnd
+L.1 * 81 jno Jz | bnd
+L.1 * 82 o16 jbw Jz | bnd
+L.1 * 82 jb Jz | bnd
+L.1 * 83 o16 jaew Jz | bnd
+L.1 * 83 jae Jz | bnd
+L.1 * 84 o16 jew Jz | bnd
+L.1 * 84 je Jz | bnd
+L.1 * 85 o16 jnew Jz | bnd
+L.1 * 85 jne Jz | bnd
+L.1 * 86 o16 jbew Jz | bnd
+L.1 * 86 jbe Jz | bnd
+L.1 * 87 o16 jaw Jz | bnd
+L.1 * 87 ja Jz | bnd
+L.1 * 88 o16 jsw Jz | bnd
+L.1 * 88 js Jz | bnd
+L.1 * 89 o16 jnsw Jz | bnd
+L.1 * 89 jns Jz | bnd
+L.1 * 8A o16 jpw Jz | bnd
+L.1 * 8A jp Jz | bnd
+L.1 * 8B o16 jnpw Jz | bnd
+L.1 * 8B jnp Jz | bnd
+L.1 * 8C o16 jlw Jz | bnd
+L.1 * 8C jl Jz | bnd
+L.1 * 8D o16 jgew Jz | bnd
+L.1 * 8D jge Jz | bnd
+L.1 * 8E o16 jlew Jz | bnd
+L.1 * 8E jle Jz | bnd
+L.1 * 8F o16 jgw Jz | bnd
+L.1 * 8F jg Jz | bnd
+L.1 * 90 seto Eb
+L.1 * 91 setno Eb
+L.1 * 92 setb Eb
+L.1 * 93 setae Eb
+L.1 * 94 sete Eb
+L.1 * 95 setne Eb
+L.1 * 96 setbe Eb
+L.1 * 97 seta Eb
+L.1 * 98 sets Eb
+L.1 * 99 setns Eb
+L.1 * 9A setp Eb
+L.1 * 9B setnp Eb
+L.1 * 9C setl Eb
+L.1 * 9D setge Eb
+L.1 * 9E setle Eb
+L.1 * 9F setg Eb
+L.1 * A0 o16 pushw FS
+L.1 * A0 push FS
+L.1 * A1 o16 popw FS
+L.1 * A1 pop FS
+L.1 * A2 cpuid
+L.1 * A3 bt Ev,Gv
+L.1 * A4 shld Ev,Gv,Ib
+L.1 * A5 shld Ev,Gv,CL
+L.1 * A8 o16 pushw GS
+L.1 * A8 push GS
+L.1 * A9 o16 popw GS
+L.1 * A9 pop GS
+L.1 * AA rsm
+L.1 * AB bts Ev,Gv | hlel
+L.1 * AC shrd Ev,Gv,Ib
+L.1 * AD shrd Ev,Gv,CL
+# Group 15
+L.1 66 AE /6 m clwb Mb
+L.1 66 AE /7 m clflushopt Mb
+L.1 66 AE /6 r tpause Rd
+L.1 F3 AE /0 r W1 rdfsbase Rq
+L.1 F3 AE /0 r rdfsbase Rd
+L.1 F3 AE /1 r W1 rdgsbase Rq
+L.1 F3 AE /1 r rdgsbase Rd
+L.1 F3 AE /2 r W1 wrfsbase Rq
+L.1 F3 AE /2 r wrfsbase Rd
+L.1 F3 AE /3 r W1 wrgsbase Rq
+L.1 F3 AE /3 r wrgsbase Rd
+L.1 F3 AE /4 m ptwrite Ey
+L.1 F3 AE /5 r W1 incsspq Rq
+L.1 F3 AE /5 r incsspd Rd
+L.1 F3 AE /6 r umonitor Rv
+L.1 F2 AE /6 r umwait Rd
+L.1 * AE /0 m W1 fxsave64 M
+L.1 * AE /0 m fxsave M
+L.1 * AE /1 m W1 fxrstor64 M
+L.1 * AE /1 m fxrstor M
+L.1 * AE /2 m ldmxcsr Md
+L.1 * AE /3 m stmxcsr Md
+L.1 - AE /4 m W1 xsave64 M
+L.1 - AE /4 m xsave M
+L.1 - AE /5 m W1 xrstor64 M
+L.1 - AE /5 m xrstor M
+L.1 - AE /6 m W1 xsaveopt64 M
+L.1 - AE /6 m xsaveopt M
+L.1 - AE /7 m clflush Mb
+L.1 - AE rm=0 /5 lfence
+L.1 - AE rm=0 /6 mfence
+L.1 - AE rm=0 /7 sfence
+L.1 * AF imul Gv,Ev
+L.1 * B0 cmpxchg Eb,Gb | hlel
+L.1 * B1 cmpxchg Ev,Gv | hlel
+L.1 * B2 lss Gv,Mfp
+L.1 * B3 btr Ev,Gv | hlel
+L.1 * B4 lfs Gv,Mfp
+L.1 * B5 lgs Gv,Mfp
+L.1 * B6 movzx Gv,Eb
+L.1 * B7 movzx Gv,Ew
+L.1 F3 B8 popcnt Gv,Ev
+L.1 * B9 ud1 Gv,Ev
+# Group 8
+L.1 * BA /4 bt Ev,Ib
+L.1 * BA /5 bts Ev,Ib | hlel
+L.1 * BA /6 btr Ev,Ib | hlel
+L.1 * BA /7 btc Ev,Ib | hlel
+L.1 * BB btc Ev,Gv | hlel
+L.1 F3 BC tzcnt Gv,Ev
+L.1 N BC bsf Gv,Ev
+L.1 F3 BD lzcnt Gv,Ev
+L.1 N BD bsr Gv,Ev
+L.1 * BE movsx Gv,Eb
+L.1 * BF movsx Gv,Ew
+L.1 * C0 xadd Eb,Gb | hlel
+L.1 * C1 xadd Ev,Gv | hlel
+L.1 - C3 movnti My,Gy
+# Group 9
+L.1 66 C7 /6 m vmclear Mq
+L.1 F3 C7 /6 m vmxon Mq
+L.1 F3 C7 /7 r rdpid Rq
+L.1 * C7 /1 m W1 cmpxchg16b Mo | hlel
+L.1 * C7 /1 m cmpxchg8b Mq | hlel
+L.1 * C7 /3 m W1 xrstors64 M
+L.1 * C7 /3 m xrstors M
+L.1 * C7 /4 m W1 xsavec64 M
+L.1 * C7 /4 m xsavec M
+L.1 * C7 /5 m W1 xsaves64 M
+L.1 * C7 /5 m xsaves M
+L.1 - C7 /6 m vmptrld Mq
+L.1 - C7 /7 m vmptrst Mq
+L.1 N C7 /6 r rdrand Rv
+L.1 N C7 /7 r rdseed Rv
+L.1 * C8-CF bswap Zv
+L.1 * FF ud0 Gv,Ev
+
+# ---- 0F 38 and 0F 3A: integer and system instructions ---------------------
+
+L.2 66 80 invept Gq,Mo
+L.2 66 81 invvpid Gq,Mo
+L.2 66 82 invpcid Gq,M
+L.2 F2 F0 crc32 Gy,Eb
+L.2 F2 F1 crc32 Gy,Ev
+L.2 N F0 m movbe Gv,Mv
+L.2 N F1 m movbe Mv,Gv
+L.2 66 F5 m W1 wrussq M,Gq
+L.2 66 F5 m wrussd M,Gd
+L.2 - F6 m W1 wrssq M,Gq
+L.2 - F6 m wrssd M,Gd
+L.2 66 F6 adcx Gy,Ey
+L.2 F3 F6 adox Gy,Ey
+L.2 66 F8 m movdir64b Ga,M
+L.2 F2 F8 m enqcmd Ga,M
+L.2 F3 F8 m enqcmds Ga,M
+L.2 - F9 m movdiri My,Gy
+L.3 F3 F0 rm=0 /0 hreset Ib
+
+# ---- REX2 only (APX; tried before the entries above) ----------------------
+
+# REX2.W on push/pop: the PPX hint (balanced push/pop).
+R.0 * 50-57 W1 pushp Zv64
+R.0 * 58-5F W1 popp Zv64
+# REX2 with W0 on A1 is jmpabs imm64 (ldb-x86 rejects the other forms).
+R.0 * A1 jmpabs Iq

@@ -1,0 +1,45 @@
+Subject: minild map puts log.o and all .rodata at address 0
+
+We link the bootloader image with minild (our in-house linker for the
+256K/64K part). The image runs from FLASH, except the flash driver
+(flashdrv.o), which we recently moved to RAM so the field updater can
+reprogram flash. The map minild prints for this image is wrong. The link
+itself reports no error and exits with status 0.
+
+Command (run from this directory, after ./build.sh):
+
+    ./build/minild -T data/fw/firmware.ld -M @data/fw/objects.rsp
+
+What happens: in the FLASH part of "Section layout", everything after
+updater.o's .text is listed at address 0:
+
+  0x08000798   0x000003f0       4  code    .text.updater              updater.o
+  0x00000000   0x00000214       4  code    .text.log                  log.o
+  0x00000000   0x00000040       4  rodata  .rodata.clocks             system.o
+  0x00000000   0x0000009a       1  rodata  .rodata.str                main.o
+  0x00000000   0x00000400       4  rodata  .rodata.crc                crc.o
+  0x00000000   0x00000060       4  rodata  .rodata.updater            updater.o
+  0x00000000   0x00000024       4  rodata  .rodata.log                log.o
+  0x080012fc   0x00000008       4  code    .veneer.flash_erase        (linker)
+
+and the symbols defined in those sections come out at tiny addresses, e.g.
+
+  0x00000000   global func   log_printf             log.o
+  0x000001a0   global func   log_flush              log.o
+  0x00000000   local  object crc32_table            crc.o
+
+The FLASH "Used" figure (0x0000130c) and the veneer addresses look plausible.
+The RAM part of the map is fine. Same output on every run, with or without
+ASLR.
+
+What we expected: those sections packed after .text.updater in link order:
+
+  0x08000b88   0x00000214       4  code    .text.log                  log.o
+  0x08000d9c   0x00000040       4  rodata  .rodata.clocks             system.o
+  0x08000ddc   0x0000009a       1  rodata  .rodata.str                main.o
+  0x08000e78   0x00000400       4  rodata  .rodata.crc                crc.o
+  0x08001278   0x00000060       4  rodata  .rodata.updater            updater.o
+  0x080012d8   0x00000024       4  rodata  .rodata.log                log.o
+
+with log_printf = 0x08000b88, log_flush = 0x08000d28, crc32_table =
+0x08000e78, and __rodata_start/__rodata_end = 0x08000000/0x080012fc.

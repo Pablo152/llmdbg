@@ -1,0 +1,280 @@
+# Fleet image "edge-2026.11", package manifest.
+# The base section is generated from the image build; overlays are applied
+# in order on top of it by the rollout tooling.
+
+[base]
+
+package glibc
+  version 2.39
+  arch x86_64
+  size 6912K
+  license LGPL-2.1-or-later
+  summary The GNU C library
+  provides libc.so.6
+  provides libm.so.6
+  provides ld-linux-x86-64.so.2
+  file /usr/lib64/libc.so.6
+  file /usr/lib64/libm.so.6
+  file /usr/lib64/ld-linux-x86-64.so.2
+end
+
+package zlib
+  version 1.3.1
+  arch x86_64
+  size 210K
+  license Zlib
+  depends glibc >= 2.34
+  provides libz.so.1
+  file /usr/lib64/libz.so.1.3.1
+  file /usr/lib64/libz.so.1
+end
+
+package xz-libs
+  version 5.6.2
+  arch x86_64
+  size 214K
+  license 0BSD
+  depends glibc
+  provides liblzma.so.5
+  file /usr/lib64/liblzma.so.5.6.2
+  file /usr/lib64/liblzma.so.5
+end
+
+package openssl
+  version 3.0.13
+  arch x86_64
+  size 7340K
+  license Apache-2.0
+  summary TLS and general purpose cryptography
+  depends glibc >= 2.34
+  depends zlib
+  provides libssl.so.3
+  provides libcrypto.so.3
+  file /usr/lib64/libssl.so.3
+  file /usr/lib64/libcrypto.so.3
+  file /usr/bin/openssl
+  file /etc/pki/tls/openssl.cnf
+end
+
+package ca-certificates
+  version 2024.2.69
+  arch noarch
+  size 2398K
+  license MIT
+  summary Mozilla CA root bundle
+  file /etc/pki/tls/certs/ca-bundle.crt
+  file /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+end
+
+package libnghttp2
+  version 1.62.1
+  arch x86_64
+  size 170K
+  license MIT
+  depends glibc
+  provides libnghttp2.so.14
+  file /usr/lib64/libnghttp2.so.14
+end
+
+package curl
+  version 8.6.0
+  arch x86_64
+  size 812K
+  license curl
+  summary Command line URL transfer tool
+  depends glibc >= 2.34
+  depends openssl >= 3.0
+  depends zlib
+  depends libnghttp2
+  depends ca-certificates
+  provides libcurl.so.4
+  file /usr/bin/curl
+  file /usr/lib64/libcurl.so.4
+end
+
+package ncurses-libs
+  version 6.4
+  arch x86_64
+  size 980K
+  license MIT
+  depends glibc
+  provides libncursesw.so.6
+  provides libtinfo.so.6
+  file /usr/lib64/libncursesw.so.6
+  file /usr/lib64/libtinfo.so.6
+end
+
+package readline
+  version 8.2
+  arch x86_64
+  size 490K
+  license GPL-3.0-or-later
+  depends ncurses-libs
+  provides libreadline.so.8
+  file /usr/lib64/libreadline.so.8
+end
+
+package bash
+  version 5.2.26
+  arch x86_64
+  size 8120K
+  license GPL-3.0-or-later
+  depends glibc
+  depends ncurses-libs
+  file /usr/bin/bash
+  file /usr/bin/sh
+end
+
+package libffi
+  version 3.4.4
+  arch x86_64
+  size 82K
+  license MIT
+  depends glibc
+  provides libffi.so.8
+  file /usr/lib64/libffi.so.8
+end
+
+package sqlite-libs
+  version 3.45.1
+  arch x86_64
+  size 1530K
+  license blessing
+  depends glibc
+  depends zlib
+  provides libsqlite3.so.0
+  file /usr/lib64/libsqlite3.so.0
+end
+
+package python3
+  version 3.12.2
+  arch x86_64
+  size 38912K
+  license Python-2.0.1
+  summary Python interpreter
+  depends glibc >= 2.34
+  depends openssl >= 3.0
+  depends zlib
+  depends xz-libs
+  depends libffi
+  depends readline
+  depends sqlite-libs
+  provides python(abi) = 3.12
+  file /usr/bin/python3
+  file /usr/bin/python3.12
+  file /usr/lib64/libpython3.12.so.1.0
+end
+
+package python3-requests
+  version 2.31.0
+  arch noarch
+  size 450K
+  license Apache-2.0
+  depends python3 >= 3.8
+  depends ca-certificates
+  file /usr/lib/python3.12/site-packages/requests/__init__.py
+end
+
+package systemd-libs
+  version 255.4
+  arch x86_64
+  size 2104K
+  license LGPL-2.1-or-later
+  depends glibc >= 2.34
+  depends xz-libs
+  depends zlib
+  provides libsystemd.so.0
+  provides libudev.so.1
+  file /usr/lib64/libsystemd.so.0
+  file /usr/lib64/libudev.so.1
+end
+
+package openssh
+  version 9.6p1
+  arch x86_64
+  size 3810K
+  license BSD-2-Clause
+  depends glibc
+  depends openssl >= 3.0
+  depends zlib
+  file /usr/bin/ssh
+  file /usr/sbin/sshd
+  file /etc/ssh/sshd_config
+end
+
+package chrony
+  version 4.5
+  arch x86_64
+  size 690K
+  license GPL-2.0-only
+  depends glibc
+  depends systemd-libs
+  file /usr/sbin/chronyd
+  file /etc/chrony.conf
+end
+
+package nginx
+  version 1.24.0
+  arch x86_64
+  size 1610K
+  license BSD-2-Clause
+  depends glibc
+  depends openssl >= 3.0
+  depends zlib
+  file /usr/sbin/nginx
+  file /etc/nginx/nginx.conf
+end
+
+package edge-agent
+  version 2.14.0
+  arch x86_64
+  size 18432K
+  license Proprietary
+  summary Fleet telemetry and update agent
+  depends glibc >= 2.34
+  depends openssl >= 3.0
+  depends curl >= 8.0
+  depends systemd-libs
+  depends python3-requests
+  file /opt/edge/bin/edge-agent
+  file /opt/edge/etc/agent.toml
+  file /etc/chrony.conf
+end
+
+[overlay security-2026-11]
+
+package openssl
+  version 3.2.4
+  size 7710K
+  depends glibc >= 2.38
+  depends ca-certificates
+  file /usr/lib64/ossl-modules/legacy.so
+end
+
+package curl
+  version 8.11.1
+  depends libnghttp3
+  depends openssl >= 3.2
+end
+
+package glibc
+  version 2.40
+  size 7010K
+end
+
+[overlay edge-2026.11-hotfix]
+
+package libnghttp3
+  version 1.6.0
+  arch x86_64
+  size 160K
+  license MIT
+  depends glibc
+  provides libnghttp3.so.9
+  file /usr/lib64/libnghttp3.so.9
+end
+
+package edge-agent
+  version 2.14.3
+  depends libnghttp3
+end

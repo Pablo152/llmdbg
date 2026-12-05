@@ -1,0 +1,123 @@
+# AVX512-FP16 (EVEX maps 5 and 6, and the 0F 3A opcodes it adds), written
+# from the Intel SDM vol. 2 instruction pages (opcode column
+# "EVEX.L.pp.MAP5.W0 ..."). b2: word broadcast.
+
+# ---- map 5 ----------------------------------------------------------------
+
+E.5 F3 10 m W0 vmovsh Vdq,Wsh
+E.5 F3 10 r W0 vmovsh Vdq,Hdq,Udq
+E.5 F3 11 m W0 vmovsh Wsh,Vdq
+E.5 F3 11 r W0 vmovsh Udq,Hdq,Vdq
+E.5 - 1D W0 vcvtss2sh Vdq,Hdq,Wss | er
+E.5 66 1D W0 vcvtps2phx Vyx,Wx | b4 er bx
+E.5 F3 2A vcvtsi2sh Vdq,Hdq,Ey | er
+E.5 F3 2C W0 vcvttsh2si Gy,Wsh | sae
+E.5 F3 2C W1 vcvttsh2si Gy,Wsh | sae
+E.5 F3 2D vcvtsh2si Gy,Wsh | er
+E.5 - 2E W0 vucomish Vdq,Wsh | sae nomask
+E.5 - 2F W0 vcomish Vdq,Wsh | sae nomask
+E.5 - 51 W0 vsqrtph Vx,Wx | b2 er
+E.5 F3 51 W0 vsqrtsh Vdq,Hdq,Wsh | er
+E.5 - 58 W0 vaddph Vx,Hx,Wx | b2 er
+E.5 F3 58 W0 vaddsh Vdq,Hdq,Wsh | er
+E.5 - 59 W0 vmulph Vx,Hx,Wx | b2 er
+E.5 F3 59 W0 vmulsh Vdq,Hdq,Wsh | er
+E.5 - 5A W0 vcvtph2pd Vx,Wxq | b2 sae
+E.5 66 5A W1 vcvtpd2ph Vdq,Wx | b8 er bx
+E.5 F3 5A W0 vcvtsh2sd Vdq,Hdq,Wsh | sae
+E.5 F2 5A W1 vcvtsd2sh Vdq,Hdq,Wsd | er
+E.5 - 5B W0 vcvtdq2ph Vyx,Wx | b4 er bx
+E.5 - 5B W1 vcvtqq2ph Vdq,Wx | b8 er bx
+E.5 66 5B W0 vcvtph2dq Vx,Wxh | b2 er
+E.5 F3 5B W0 vcvttph2dq Vx,Wxh | b2 sae
+E.5 - 5C W0 vsubph Vx,Hx,Wx | b2 er
+E.5 F3 5C W0 vsubsh Vdq,Hdq,Wsh | er
+E.5 - 5D W0 vminph Vx,Hx,Wx | b2 sae
+E.5 F3 5D W0 vminsh Vdq,Hdq,Wsh | sae
+E.5 - 5E W0 vdivph Vx,Hx,Wx | b2 er
+E.5 F3 5E W0 vdivsh Vdq,Hdq,Wsh | er
+E.5 - 5F W0 vmaxph Vx,Hx,Wx | b2 sae
+E.5 F3 5F W0 vmaxsh Vdq,Hdq,Wsh | sae
+E.5 66 6E L0 W0 vmovw Vdq,Edw
+E.5 66 7E L0 W0 vmovw Edw,Vdq
+E.5 - 78 W0 vcvttph2udq Vx,Wxh | b2 sae
+E.5 66 78 W0 vcvttph2uqq Vx,Wxq | b2 sae
+E.5 F3 78 vcvttsh2usi Gy,Wsh | sae
+E.5 - 79 W0 vcvtph2udq Vx,Wxh | b2 er
+E.5 66 79 W0 vcvtph2uqq Vx,Wxq | b2 er
+E.5 F3 79 vcvtsh2usi Gy,Wsh | er
+E.5 66 7A W0 vcvttph2qq Vx,Wxq | b2 sae
+E.5 F2 7A W0 vcvtudq2ph Vyx,Wx | b4 er bx
+E.5 F2 7A W1 vcvtuqq2ph Vdq,Wx | b8 er bx
+E.5 66 7B W0 vcvtph2qq Vx,Wxq | b2 er
+E.5 F3 7B vcvtusi2sh Vdq,Hdq,Ey | er
+E.5 - 7C W0 vcvttph2uw Vx,Wx | b2 sae
+E.5 66 7C W0 vcvttph2w Vx,Wx | b2 sae
+E.5 - 7D W0 vcvtph2uw Vx,Wx | b2 er
+E.5 66 7D W0 vcvtph2w Vx,Wx | b2 er
+E.5 F3 7D W0 vcvtw2ph Vx,Wx | b2 er
+E.5 F2 7D W0 vcvtuw2ph Vx,Wx | b2 er
+E.3 - C2 W0 vcmpph KG,Hx,Wx,Ib | b2 sae cmp
+E.3 F3 C2 W0 vcmpsh KG,Hdq,Wsh,Ib | sae cmp
+
+# ---- map 6 ----------------------------------------------------------------
+
+E.6 66 13 W0 vcvtph2psx Vx,Wxh | b2 sae
+E.6 - 13 W0 vcvtsh2ss Vdq,Hdq,Wsh | sae
+E.6 66 2C W0 vscalefph Vx,Hx,Wx | b2 er
+E.6 66 2D W0 vscalefsh Vdq,Hdq,Wsh | er
+E.6 66 42 W0 vgetexpph Vx,Wx | b2 sae
+E.6 66 43 W0 vgetexpsh Vdq,Hdq,Wsh | sae
+E.6 66 4C W0 vrcpph Vx,Wx | b2
+E.6 66 4D W0 vrcpsh Vdq,Hdq,Wsh
+E.6 66 4E W0 vrsqrtph Vx,Wx | b2
+E.6 66 4F W0 vrsqrtsh Vdq,Hdq,Wsh
+E.6 F3 56 W0 vfmaddcph Vx,Hx,Wx | b4 er distinct
+E.6 F2 56 W0 vfcmaddcph Vx,Hx,Wx | b4 er distinct
+E.6 F3 57 W0 vfmaddcsh Vdq,Hdq,Wss | er distinct
+E.6 F2 57 W0 vfcmaddcsh Vdq,Hdq,Wss | er distinct
+E.6 F3 D6 W0 vfmulcph Vx,Hx,Wx | b4 er distinct
+E.6 F2 D6 W0 vfcmulcph Vx,Hx,Wx | b4 er distinct
+E.6 F3 D7 W0 vfmulcsh Vdq,Hdq,Wss | er distinct
+E.6 F2 D7 W0 vfcmulcsh Vdq,Hdq,Wss | er distinct
+E.6 66 96 W0 vfmaddsub132ph Vx,Hx,Wx | b2 er
+E.6 66 97 W0 vfmsubadd132ph Vx,Hx,Wx | b2 er
+E.6 66 98 W0 vfmadd132ph Vx,Hx,Wx | b2 er
+E.6 66 99 W0 vfmadd132sh Vdq,Hdq,Wsh | er
+E.6 66 9A W0 vfmsub132ph Vx,Hx,Wx | b2 er
+E.6 66 9B W0 vfmsub132sh Vdq,Hdq,Wsh | er
+E.6 66 9C W0 vfnmadd132ph Vx,Hx,Wx | b2 er
+E.6 66 9D W0 vfnmadd132sh Vdq,Hdq,Wsh | er
+E.6 66 9E W0 vfnmsub132ph Vx,Hx,Wx | b2 er
+E.6 66 9F W0 vfnmsub132sh Vdq,Hdq,Wsh | er
+E.6 66 A6 W0 vfmaddsub213ph Vx,Hx,Wx | b2 er
+E.6 66 A7 W0 vfmsubadd213ph Vx,Hx,Wx | b2 er
+E.6 66 A8 W0 vfmadd213ph Vx,Hx,Wx | b2 er
+E.6 66 A9 W0 vfmadd213sh Vdq,Hdq,Wsh | er
+E.6 66 AA W0 vfmsub213ph Vx,Hx,Wx | b2 er
+E.6 66 AB W0 vfmsub213sh Vdq,Hdq,Wsh | er
+E.6 66 AC W0 vfnmadd213ph Vx,Hx,Wx | b2 er
+E.6 66 AD W0 vfnmadd213sh Vdq,Hdq,Wsh | er
+E.6 66 AE W0 vfnmsub213ph Vx,Hx,Wx | b2 er
+E.6 66 AF W0 vfnmsub213sh Vdq,Hdq,Wsh | er
+E.6 66 B6 W0 vfmaddsub231ph Vx,Hx,Wx | b2 er
+E.6 66 B7 W0 vfmsubadd231ph Vx,Hx,Wx | b2 er
+E.6 66 B8 W0 vfmadd231ph Vx,Hx,Wx | b2 er
+E.6 66 B9 W0 vfmadd231sh Vdq,Hdq,Wsh | er
+E.6 66 BA W0 vfmsub231ph Vx,Hx,Wx | b2 er
+E.6 66 BB W0 vfmsub231sh Vdq,Hdq,Wsh | er
+E.6 66 BC W0 vfnmadd231ph Vx,Hx,Wx | b2 er
+E.6 66 BD W0 vfnmadd231sh Vdq,Hdq,Wsh | er
+E.6 66 BE W0 vfnmsub231ph Vx,Hx,Wx | b2 er
+E.6 66 BF W0 vfnmsub231sh Vdq,Hdq,Wsh | er
+
+# ---- 0F 3A additions ------------------------------------------------------
+
+E.3 - 08 W0 vrndscaleph Vx,Wx,Ib | b2 sae
+E.3 - 0A W0 vrndscalesh Vdq,Hdq,Wsh,Ib | sae
+E.3 - 26 W0 vgetmantph Vx,Wx,Ib | b2 sae
+E.3 - 27 W0 vgetmantsh Vdq,Hdq,Wsh,Ib | sae
+E.3 - 56 W0 vreduceph Vx,Wx,Ib | b2 sae
+E.3 - 57 W0 vreducesh Vdq,Hdq,Wsh,Ib | sae
+E.3 - 66 W0 vfpclassph KG,Wx,Ib | b2 bxa
+E.3 - 67 W0 vfpclasssh KG,Wsh,Ib

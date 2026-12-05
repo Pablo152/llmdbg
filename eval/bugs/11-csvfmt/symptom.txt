@@ -1,0 +1,75 @@
+Subject: wrong VAT total on invoice F-2024-0612
+
+We print our invoices from the ERP's CSV export with csvfmt.  For invoice
+F-2024-0612 the printed page disagrees with the ERP: the ERP (and a manual
+check) gives Total TVA 169,79 EUR and Total TTC 1 573,30 EUR, the printed
+page says 178,43 and 1 581,94.  Every line amount and the Total HT
+(1 403,51) are right; only the VAT breakdown and the totals after it are
+off.  No error message, exit status 0, identical output on every run
+(with and without ASLR).  Other invoices we checked this month were fine.
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/csvfmt data/F-2024-0612.csv
+
+What we get:
+
+                                Comptoir Durand & Fils
+                            12 rue des Halles, 69002 Lyon
+                    SIRET 512 345 678 00021 - TVA FR 41 512345678
+
+    Facture F-2024-0612                                              Date 14/06/2024
+                                                                 Echeance 14/07/2024
+    Client  Restaurant Le Petit Zinc
+            4 place Sathonay, 69001 Lyon
+            TVA FR 07 433210987
+
+    Ref      Designation                     Qte Unite        PU HT     Total HT
+    ------------------------------------------------------------------------------
+    FRM-104  Comté AOP 18 mois              3,25 kg           24,90        80,93
+    FRM-117  Saint-Marcellin IGP              12 pc            2,35        28,20
+    FRM-120  Beurre AOP Charentes-Poitou       5 kg           11,80        59,00
+    FRM-131  Crème fraîche épaisse 35%         6 L             5,95        35,70
+    EPI-201  Huile d'olive vierge extra N      6 bt           17,40       104,40
+    EPI-206  Vinaigre de Banyuls 50cl          4 bt            6,20        24,80
+    EPI-210  Fleur de sel de Guérande 250     10 pc            3,10        31,00
+    EPI-233  Moutarde de Dijon à l'ancien      3 pc            7,45        22,35
+    EPI-240  Lentilles vertes du Puy AOP       2 colis        21,50        43,00
+    EPI-252  Farine T55 meunerie Forest 2      1 colis        23,80        23,80
+    CHA-301  Rosette de Lyon pur porc        2,4 kg           19,60        47,04
+    CHA-307  Terrine de campagne au poivr      4 pièce        14,90        59,60
+    CHA-312  Jambon persillé maison         1,85 kg           23,40        43,29
+    EPI-260  Sucre de canne roux 5kg           2 colis         9,90        19,80
+    FRU-401  Échalotes de Bretagne             5 kg            4,20        21,00
+    FRU-405  Ail rose de Lautrec               1 kg            9,80         9,80
+    FRU-418  Citrons de Menton IGP             2 kg            8,90        17,80
+    BOI-501  Côtes du Rhône rouge 2022 75     24 bt            7,90       189,60
+    BOI-506  Beaujolais-Villages 2023 75c     24 bt            8,40       201,60
+    BOI-512  Eau minérale gazeuse 1L          60 bt            0,68        40,80
+    BOI-520  Jus de pomme artisanal 1L        12 bt            3,25        39,00
+    BOI-530  Sirop de cassis 70cl              2 bt            6,80        13,60
+    NFO-610  Torchons lin écru lot de 3        4 pièce        15,90        63,60
+    NFO-615  Moule à cannelés cuivre           6 pièce        12,50        75,00
+    NFO-622  Film étirable 300m                2 rouleau      11,20        22,40
+    NFO-630  Boîtes à emporter kraft (x50      4 carton       18,60        74,40
+    LIV-900  Livraison zone 1                  1 forfait      12,00        12,00
+    ------------------------------------------------------------------------------
+                                                         Total HT       1 403,51 EUR
+
+      Code TVA                      Taux        Base HT      Montant
+      N    taux normal              20 %         698,20       139,64
+      R    taux reduit             5,5 %         705,31        38,79
+
+                                                         Total TVA        178,43 EUR
+                                                         Total TTC      1 581,94 EUR
+
+What we expected: the same page except for the VAT block and the two
+totals below it, which should read
+
+      Code TVA                      Taux        Base HT      Montant
+      N    taux normal              20 %         638,60       127,72
+      R    taux reduit             5,5 %         764,91        42,07
+
+                                                         Total TVA        169,79 EUR
+                                                         Total TTC      1 573,30 EUR

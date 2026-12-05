@@ -21,6 +21,20 @@ pub struct SigSet {
     pub bits: [u64; 16],
 }
 
+/// glibc's `struct termios` (x86-64): 60 bytes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Termios {
+    pub c_iflag: u32,
+    pub c_oflag: u32,
+    pub c_cflag: u32,
+    pub c_lflag: u32,
+    pub c_line: u8,
+    pub c_cc: [u8; 32],
+    pub c_ispeed: u32,
+    pub c_ospeed: u32,
+}
+
 extern "C" {
     pub fn __errno_location() -> *mut c_int;
 
@@ -62,4 +76,24 @@ extern "C" {
     pub fn chdir(path: *const c_char) -> c_int;
     pub fn signal(sig: c_int, handler: usize) -> usize;
     pub fn sigprocmask(how: c_int, set: *const SigSet, old: *mut SigSet) -> c_int;
+
+    // Pseudo-terminals for the inferior's output (the daemon).
+    pub fn grantpt(fd: c_int) -> c_int;
+    pub fn unlockpt(fd: c_int) -> c_int;
+    pub fn ptsname_r(fd: c_int, buf: *mut c_char, len: usize) -> c_int;
+    pub fn tcgetattr(fd: c_int, t: *mut Termios) -> c_int;
+    pub fn tcsetattr(fd: c_int, action: c_int, t: *const Termios) -> c_int;
+    pub fn cfmakeraw(t: *mut Termios);
+
+    // Used by the daemon (ldbd): its own session and signal handling.
+    pub fn setsid() -> c_int;
+    /// Returns an error number (not -1 and errno).
+    pub fn pthread_sigmask(how: c_int, set: *const SigSet, old: *mut SigSet) -> c_int;
+    /// Returns an error number (not -1 and errno).
+    pub fn sigwait(set: *const SigSet, sig: *mut c_int) -> c_int;
+
+    // Read-only file mappings (the symbol index cache, ELF and .dwo files).
+    pub fn mmap(addr: *mut c_void, len: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) -> *mut c_void;
+    pub fn munmap(addr: *mut c_void, len: usize) -> c_int;
+    pub fn madvise(addr: *mut c_void, len: usize, advice: c_int) -> c_int;
 }

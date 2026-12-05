@@ -1,0 +1,39 @@
+eventsim segfaults replaying the Tuesday chat log
+
+How to reproduce (from this directory, after ./build.sh):
+
+    ./build/eventsim data/tuesday.scn
+
+What happens: the transcript is printed normally up to t=495, then the
+process dies with SIGSEGV. Last lines:
+
+    [  470] lobby <dave> @carol are you joining the retro?
+    [  480] carol timed out after 330s idle
+    [  482] dm bob -> alice: edge-7 is fine, false alarm
+    [  486] ops <bob> closing the edge-7 alert
+    [  495] lobby <alice> see you all at the retro
+    Segmentation fault
+
+Exit status 139. It happens on every run, with or without ASLR
+(setarch -R). Nothing is printed on stderr.
+
+What I expected: the replay to run to the end of the scenario (52 steps).
+At t=520 carol reconnects and should get her rooms and unread lines back:
+
+    [  520] carol connected (session 6, resumed 2 rooms, 9 unread)
+
+and the run should end with the summary:
+
+    ---
+    steps: 52 (0 rejected)
+    sessions: 0 active, 3 parked, 4 timed out, 1 resumed
+    bus: 49 published, 247 delivered, max nesting 2
+    moderator: 1 removed
+    audit design: 4 messages from 2 speakers, 3 joins, 3 leaves, 1 notices
+    audit lobby: 10 messages from 4 speakers, 5 joins, 5 leaves, 2 notices
+    audit ops: 5 messages from 2 speakers, 3 joins, 3 leaves, 1 notices
+
+and exit status 0.
+
+Context: we replay anonymised server logs through eventsim before every
+release. Earlier logs replayed fine.

@@ -1,0 +1,15 @@
+# netd: the network daemon, its control tool and the protocol compiler.
+include config.inc
+
+subdir gen
+subdir lib
+subdir tools
+subdir app
+
+all: app/netd tools/netctl
+
+clean:
+	rm -f app/netd app/*.o tools/netctl tools/protoc tools/*.o
+	rm -f lib/libnet.a lib/*.o gen/messages.h
+
+.PHONY: all clean

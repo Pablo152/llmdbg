@@ -6,3 +6,11 @@ ldb-dwarf
 ldb-x86
 ldb-cfi
 ldb-expr
+ldb-unwind
+ldb-symbols
+ldb-scope
+ldb-fmt
+ldb-cxx
+ldb-cexpr
+ldb-disasm
+ldb-probe

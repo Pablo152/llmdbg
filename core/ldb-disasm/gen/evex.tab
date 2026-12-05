@@ -1,0 +1,587 @@
+# EVEX-encoded instructions: AVX-512 F, CD, BW, DQ, VL, IFMA, VBMI, VBMI2,
+# VNNI, BITALG, VPOPCNTDQ, GFNI, VAES, VPCLMULQDQ. Written from the Intel
+# SDM vol. 2 instruction pages (opcode column "EVEX.L.pp.0F.W ..."). The
+# prefix column is EVEX.pp. Flags: b4/b8 the broadcast element size (the
+# memory form with EVEX.b), er rounding control and sae
+# suppress-all-exceptions (the register form with EVEX.b), bx `{1toN}`
+# printed after a broadcast operand of a narrowing conversion (the
+# destination does not tell the source's width).
+
+# ---- map 1 (0F) -----------------------------------------------------------
+
+E.1 - 10 W0 vmovups Vx,Wx
+E.1 66 10 W1 vmovupd Vx,Wx
+E.1 F3 10 m W0 vmovss Vdq,Wss
+E.1 F3 10 r W0 vmovss Vdq,Hdq,Udq
+E.1 F2 10 m W1 vmovsd Vdq,Wsd
+E.1 F2 10 r W1 vmovsd Vdq,Hdq,Udq
+E.1 - 11 W0 vmovups Wx,Vx
+E.1 66 11 W1 vmovupd Wx,Vx
+E.1 F3 11 m W0 vmovss Wss,Vdq
+E.1 F3 11 r W0 vmovss Udq,Hdq,Vdq
+E.1 F2 11 m W1 vmovsd Wsd,Vdq
+E.1 F2 11 r W1 vmovsd Udq,Hdq,Vdq
+E.1 - 12 m L0 W0 vmovlps Vdq,Hdq,Mq
+E.1 - 12 r L0 W0 vmovhlps Vdq,Hdq,Udq
+E.1 66 12 m L0 W1 vmovlpd Vdq,Hdq,Mq
+E.1 F3 12 W0 vmovsldup Vx,Wx
+E.1 F2 12 W1 vmovddup Vx,Wxd
+E.1 - 13 m L0 W0 vmovlps Mq,Vdq
+E.1 66 13 m L0 W1 vmovlpd Mq,Vdq
+E.1 - 14 W0 vunpcklps Vx,Hx,Wx | b4
+E.1 66 14 W1 vunpcklpd Vx,Hx,Wx | b8
+E.1 - 15 W0 vunpckhps Vx,Hx,Wx | b4
+E.1 66 15 W1 vunpckhpd Vx,Hx,Wx | b8
+E.1 - 16 m L0 W0 vmovhps Vdq,Hdq,Mq
+E.1 - 16 r L0 W0 vmovlhps Vdq,Hdq,Udq
+E.1 66 16 m L0 W1 vmovhpd Vdq,Hdq,Mq
+E.1 F3 16 W0 vmovshdup Vx,Wx
+E.1 - 17 m L0 W0 vmovhps Mq,Vdq
+E.1 66 17 m L0 W1 vmovhpd Mq,Vdq
+E.1 - 28 W0 vmovaps Vx,Wx
+E.1 66 28 W1 vmovapd Vx,Wx
+E.1 - 29 W0 vmovaps Wx,Vx
+E.1 66 29 W1 vmovapd Wx,Vx
+E.1 F3 2A vcvtsi2ss Vdq,Hdq,Ey | er
+E.1 F2 2A W1 vcvtsi2sd Vdq,Hdq,Ey | er
+E.1 F2 2A W0 vcvtsi2sd Vdq,Hdq,Ey
+E.1 - 2B m W0 vmovntps Mx,Vx
+E.1 66 2B m W1 vmovntpd Mx,Vx
+E.1 F3 2C vcvttss2si Gy,Wss | sae
+E.1 F2 2C vcvttsd2si Gy,Wsd | sae
+E.1 F3 2D vcvtss2si Gy,Wss | er
+E.1 F2 2D vcvtsd2si Gy,Wsd | er
+E.1 - 2E W0 vucomiss Vdq,Wss | sae nomask
+E.1 66 2E W1 vucomisd Vdq,Wsd | sae nomask
+E.1 - 2F W0 vcomiss Vdq,Wss | sae nomask
+E.1 66 2F W1 vcomisd Vdq,Wsd | sae nomask
+E.1 - 51 W0 vsqrtps Vx,Wx | b4 er
+E.1 66 51 W1 vsqrtpd Vx,Wx | b8 er
+E.1 F3 51 W0 vsqrtss Vdq,Hdq,Wss | er
+E.1 F2 51 W1 vsqrtsd Vdq,Hdq,Wsd | er
+E.1 - 54 W0 vandps Vx,Hx,Wx | b4
+E.1 66 54 W1 vandpd Vx,Hx,Wx | b8
+E.1 - 55 W0 vandnps Vx,Hx,Wx | b4
+E.1 66 55 W1 vandnpd Vx,Hx,Wx | b8
+E.1 - 56 W0 vorps Vx,Hx,Wx | b4
+E.1 66 56 W1 vorpd Vx,Hx,Wx | b8
+E.1 - 57 W0 vxorps Vx,Hx,Wx | b4
+E.1 66 57 W1 vxorpd Vx,Hx,Wx | b8
+E.1 - 58 W0 vaddps Vx,Hx,Wx | b4 er
+E.1 66 58 W1 vaddpd Vx,Hx,Wx | b8 er
+E.1 F3 58 W0 vaddss Vdq,Hdq,Wss | er
+E.1 F2 58 W1 vaddsd Vdq,Hdq,Wsd | er
+E.1 - 59 W0 vmulps Vx,Hx,Wx | b4 er
+E.1 66 59 W1 vmulpd Vx,Hx,Wx | b8 er
+E.1 F3 59 W0 vmulss Vdq,Hdq,Wss | er
+E.1 F2 59 W1 vmulsd Vdq,Hdq,Wsd | er
+E.1 - 5A W0 vcvtps2pd Vx,Wxh | b4 sae
+E.1 66 5A W1 vcvtpd2ps Vyx,Wx | b8 er bx
+E.1 F3 5A W0 vcvtss2sd Vdq,Hdq,Wss | sae
+E.1 F2 5A W1 vcvtsd2ss Vdq,Hdq,Wsd | er
+E.1 - 5B W0 vcvtdq2ps Vx,Wx | b4 er
+E.1 - 5B W1 vcvtqq2ps Vyx,Wx | b8 er bx
+E.1 66 5B W0 vcvtps2dq Vx,Wx | b4 er
+E.1 F3 5B W0 vcvttps2dq Vx,Wx | b4 sae
+E.1 - 5C W0 vsubps Vx,Hx,Wx | b4 er
+E.1 66 5C W1 vsubpd Vx,Hx,Wx | b8 er
+E.1 F3 5C W0 vsubss Vdq,Hdq,Wss | er
+E.1 F2 5C W1 vsubsd Vdq,Hdq,Wsd | er
+E.1 - 5D W0 vminps Vx,Hx,Wx | b4 sae
+E.1 66 5D W1 vminpd Vx,Hx,Wx | b8 sae
+E.1 F3 5D W0 vminss Vdq,Hdq,Wss | sae
+E.1 F2 5D W1 vminsd Vdq,Hdq,Wsd | sae
+E.1 - 5E W0 vdivps Vx,Hx,Wx | b4 er
+E.1 66 5E W1 vdivpd Vx,Hx,Wx | b8 er
+E.1 F3 5E W0 vdivss Vdq,Hdq,Wss | er
+E.1 F2 5E W1 vdivsd Vdq,Hdq,Wsd | er
+E.1 - 5F W0 vmaxps Vx,Hx,Wx | b4 sae
+E.1 66 5F W1 vmaxpd Vx,Hx,Wx | b8 sae
+E.1 F3 5F W0 vmaxss Vdq,Hdq,Wss | sae
+E.1 F2 5F W1 vmaxsd Vdq,Hdq,Wsd | sae
+E.1 66 60 vpunpcklbw Vx,Hx,Wx
+E.1 66 61 vpunpcklwd Vx,Hx,Wx
+E.1 66 62 W0 vpunpckldq Vx,Hx,Wx | b4
+E.1 66 63 vpacksswb Vx,Hx,Wx
+E.1 66 64 vpcmpgtb KG,Hx,Wx
+E.1 66 65 vpcmpgtw KG,Hx,Wx
+E.1 66 66 W0 vpcmpgtd KG,Hx,Wx | b4
+E.1 66 67 vpackuswb Vx,Hx,Wx
+E.1 66 68 vpunpckhbw Vx,Hx,Wx
+E.1 66 69 vpunpckhwd Vx,Hx,Wx
+E.1 66 6A W0 vpunpckhdq Vx,Hx,Wx | b4
+E.1 66 6B W0 vpackssdw Vx,Hx,Wx | b4
+E.1 66 6C W1 vpunpcklqdq Vx,Hx,Wx | b8
+E.1 66 6D W1 vpunpckhqdq Vx,Hx,Wx | b8
+E.1 66 6E L0 W1 vmovq Vdq,Eq
+E.1 66 6E L0 W0 vmovd Vdq,Ed
+E.1 66 6F W0 vmovdqa32 Vx,Wx
+E.1 66 6F W1 vmovdqa64 Vx,Wx
+E.1 F3 6F W0 vmovdqu32 Vx,Wx
+E.1 F3 6F W1 vmovdqu64 Vx,Wx
+E.1 F2 6F W0 vmovdqu8 Vx,Wx
+E.1 F2 6F W1 vmovdqu16 Vx,Wx
+E.1 66 70 W0 vpshufd Vx,Wx,Ib | b4
+E.1 F3 70 vpshufhw Vx,Wx,Ib
+E.1 F2 70 vpshuflw Vx,Wx,Ib
+E.1 66 71 /2 vpsrlw Hx,Wx,Ib
+E.1 66 71 /4 vpsraw Hx,Wx,Ib
+E.1 66 71 /6 vpsllw Hx,Wx,Ib
+E.1 66 72 /0 W0 vprord Hx,Wx,Ib | b4
+E.1 66 72 /0 W1 vprorq Hx,Wx,Ib | b8
+E.1 66 72 /1 W0 vprold Hx,Wx,Ib | b4
+E.1 66 72 /1 W1 vprolq Hx,Wx,Ib | b8
+E.1 66 72 /2 W0 vpsrld Hx,Wx,Ib | b4
+E.1 66 72 /4 W0 vpsrad Hx,Wx,Ib | b4
+E.1 66 72 /4 W1 vpsraq Hx,Wx,Ib | b8
+E.1 66 72 /6 W0 vpslld Hx,Wx,Ib | b4
+E.1 66 73 /2 W1 vpsrlq Hx,Wx,Ib | b8
+E.1 66 73 /3 vpsrldq Hx,Wx,Ib
+E.1 66 73 /6 W1 vpsllq Hx,Wx,Ib | b8
+E.1 66 73 /7 vpslldq Hx,Wx,Ib
+E.1 66 74 vpcmpeqb KG,Hx,Wx
+E.1 66 75 vpcmpeqw KG,Hx,Wx
+E.1 66 76 W0 vpcmpeqd KG,Hx,Wx | b4
+E.1 - 78 W0 vcvttps2udq Vx,Wx | b4 sae
+E.1 - 78 W1 vcvttpd2udq Vyx,Wx | b8 sae bx
+E.1 66 78 W0 vcvttps2uqq Vx,Wxh | b4 sae
+E.1 66 78 W1 vcvttpd2uqq Vx,Wx | b8 sae
+E.1 F3 78 vcvttss2usi Gy,Wss | sae
+E.1 F2 78 vcvttsd2usi Gy,Wsd | sae
+E.1 - 79 W0 vcvtps2udq Vx,Wx | b4 er
+E.1 - 79 W1 vcvtpd2udq Vyx,Wx | b8 er bx
+E.1 66 79 W0 vcvtps2uqq Vx,Wxh | b4 er
+E.1 66 79 W1 vcvtpd2uqq Vx,Wx | b8 er
+E.1 F3 79 vcvtss2usi Gy,Wss | er
+E.1 F2 79 vcvtsd2usi Gy,Wsd | er
+E.1 66 7A W0 vcvttps2qq Vx,Wxh | b4 sae
+E.1 66 7A W1 vcvttpd2qq Vx,Wx | b8 sae
+E.1 F3 7A W0 vcvtudq2pd Vx,Wxh | b4
+E.1 F3 7A W1 vcvtuqq2pd Vx,Wx | b8 er
+E.1 F2 7A W0 vcvtudq2ps Vx,Wx | b4 er
+E.1 F2 7A W1 vcvtuqq2ps Vyx,Wx | b8 er bx
+E.1 66 7B W0 vcvtps2qq Vx,Wxh | b4 er
+E.1 66 7B W1 vcvtpd2qq Vx,Wx | b8 er
+E.1 F3 7B vcvtusi2ss Vdq,Hdq,Ey | er
+E.1 F2 7B W1 vcvtusi2sd Vdq,Hdq,Ey | er
+E.1 F2 7B W0 vcvtusi2sd Vdq,Hdq,Ey
+E.1 66 7E L0 W1 vmovq Eq,Vdq
+E.1 66 7E L0 W0 vmovd Ed,Vdq
+E.1 F3 7E L0 W1 vmovq Vdq,Wsd
+E.1 66 7F W0 vmovdqa32 Wx,Vx
+E.1 66 7F W1 vmovdqa64 Wx,Vx
+E.1 F3 7F W0 vmovdqu32 Wx,Vx
+E.1 F3 7F W1 vmovdqu64 Wx,Vx
+E.1 F2 7F W0 vmovdqu8 Wx,Vx
+E.1 F2 7F W1 vmovdqu16 Wx,Vx
+E.1 - C2 W0 vcmpps KG,Hx,Wx,Ib | b4 sae cmp
+E.1 66 C2 W1 vcmppd KG,Hx,Wx,Ib | b8 sae cmp
+E.1 F3 C2 W0 vcmpss KG,Hdq,Wss,Ib | sae cmp
+E.1 F2 C2 W1 vcmpsd KG,Hdq,Wsd,Ib | sae cmp
+E.1 66 C4 L0 vpinsrw Vdq,Hdq,Edw,Ib
+E.1 66 C5 r L0 vpextrw Gd,Udq,Ib | noevex
+E.1 - C6 W0 vshufps Vx,Hx,Wx,Ib | b4
+E.1 66 C6 W1 vshufpd Vx,Hx,Wx,Ib | b8
+E.1 66 D1 vpsrlw Vx,Hx,Wdq
+E.1 66 D2 W0 vpsrld Vx,Hx,Wdq
+E.1 66 D3 W1 vpsrlq Vx,Hx,Wdq
+E.1 66 D4 W1 vpaddq Vx,Hx,Wx | b8
+E.1 66 D5 vpmullw Vx,Hx,Wx
+E.1 66 D6 L0 W1 vmovq Wsd,Vdq
+E.1 66 D8 vpsubusb Vx,Hx,Wx
+E.1 66 D9 vpsubusw Vx,Hx,Wx
+E.1 66 DA vpminub Vx,Hx,Wx
+E.1 66 DB W0 vpandd Vx,Hx,Wx | b4
+E.1 66 DB W1 vpandq Vx,Hx,Wx | b8
+E.1 66 DC vpaddusb Vx,Hx,Wx
+E.1 66 DD vpaddusw Vx,Hx,Wx
+E.1 66 DE vpmaxub Vx,Hx,Wx
+E.1 66 DF W0 vpandnd Vx,Hx,Wx | b4
+E.1 66 DF W1 vpandnq Vx,Hx,Wx | b8
+E.1 66 E0 vpavgb Vx,Hx,Wx
+E.1 66 E1 vpsraw Vx,Hx,Wdq
+E.1 66 E2 W0 vpsrad Vx,Hx,Wdq
+E.1 66 E2 W1 vpsraq Vx,Hx,Wdq
+E.1 66 E3 vpavgw Vx,Hx,Wx
+E.1 66 E4 vpmulhuw Vx,Hx,Wx
+E.1 66 E5 vpmulhw Vx,Hx,Wx
+E.1 66 E6 W1 vcvttpd2dq Vyx,Wx | b8 sae bx
+E.1 F3 E6 W0 vcvtdq2pd Vx,Wxh | b4
+E.1 F3 E6 W1 vcvtqq2pd Vx,Wx | b8 er
+E.1 F2 E6 W1 vcvtpd2dq Vyx,Wx | b8 er bx
+E.1 66 E7 m W0 vmovntdq Mx,Vx
+E.1 66 E8 vpsubsb Vx,Hx,Wx
+E.1 66 E9 vpsubsw Vx,Hx,Wx
+E.1 66 EA vpminsw Vx,Hx,Wx
+E.1 66 EB W0 vpord Vx,Hx,Wx | b4
+E.1 66 EB W1 vporq Vx,Hx,Wx | b8
+E.1 66 EC vpaddsb Vx,Hx,Wx
+E.1 66 ED vpaddsw Vx,Hx,Wx
+E.1 66 EE vpmaxsw Vx,Hx,Wx
+E.1 66 EF W0 vpxord Vx,Hx,Wx | b4
+E.1 66 EF W1 vpxorq Vx,Hx,Wx | b8
+E.1 66 F1 vpsllw Vx,Hx,Wdq
+E.1 66 F2 W0 vpslld Vx,Hx,Wdq
+E.1 66 F3 W1 vpsllq Vx,Hx,Wdq
+E.1 66 F4 W1 vpmuludq Vx,Hx,Wx | b8
+E.1 66 F5 vpmaddwd Vx,Hx,Wx
+E.1 66 F6 vpsadbw Vx,Hx,Wx
+E.1 66 F8 vpsubb Vx,Hx,Wx
+E.1 66 F9 vpsubw Vx,Hx,Wx
+E.1 66 FA W0 vpsubd Vx,Hx,Wx | b4
+E.1 66 FB W1 vpsubq Vx,Hx,Wx | b8
+E.1 66 FC vpaddb Vx,Hx,Wx
+E.1 66 FD vpaddw Vx,Hx,Wx
+E.1 66 FE W0 vpaddd Vx,Hx,Wx | b4
+
+# ---- map 2 (0F 38) --------------------------------------------------------
+
+E.2 66 00 vpshufb Vx,Hx,Wx
+E.2 66 04 vpmaddubsw Vx,Hx,Wx
+E.2 66 0B vpmulhrsw Vx,Hx,Wx
+E.2 66 0C W0 vpermilps Vx,Hx,Wx | b4
+E.2 66 0D W1 vpermilpd Vx,Hx,Wx | b8
+E.2 66 10 W1 vpsrlvw Vx,Hx,Wx
+E.2 66 11 W1 vpsravw Vx,Hx,Wx
+E.2 66 12 W1 vpsllvw Vx,Hx,Wx
+E.2 F3 10 W0 vpmovuswb Wxh,Vx
+E.2 F3 11 W0 vpmovusdb Wxq,Vx
+E.2 F3 12 W0 vpmovusqb Wxo,Vx
+E.2 F3 13 W0 vpmovusdw Wxh,Vx
+E.2 F3 14 W0 vpmovusqw Wxq,Vx
+E.2 F3 15 W0 vpmovusqd Wxh,Vx
+E.2 66 13 W0 vcvtph2ps Vx,Wxh | sae
+E.2 66 14 W0 vprorvd Vx,Hx,Wx | b4
+E.2 66 14 W1 vprorvq Vx,Hx,Wx | b8
+E.2 66 15 W0 vprolvd Vx,Hx,Wx | b4
+E.2 66 15 W1 vprolvq Vx,Hx,Wx | b8
+E.2 66 16 L1+ W0 vpermps Vx,Hx,Wx | b4
+E.2 66 16 L1+ W1 vpermpd Vx,Hx,Wx | b8
+E.2 66 18 W0 vbroadcastss Vx,Wss
+E.2 66 19 L1+ W0 vbroadcastf32x2 Vx,Wsd
+E.2 66 19 L1+ W1 vbroadcastsd Vx,Wsd
+E.2 66 1A m L1+ W0 vbroadcastf32x4 Vx,Mdq
+E.2 66 1A m L1+ W1 vbroadcastf64x2 Vx,Mdq
+E.2 66 1B m L2 W0 vbroadcastf32x8 Vx,Mqq
+E.2 66 1B m L2 W1 vbroadcastf64x4 Vx,Mqq
+E.2 66 1C vpabsb Vx,Wx
+E.2 66 1D vpabsw Vx,Wx
+E.2 66 1E W0 vpabsd Vx,Wx | b4
+E.2 66 1F W1 vpabsq Vx,Wx | b8
+E.2 66 20 vpmovsxbw Vx,Wxh
+E.2 66 21 vpmovsxbd Vx,Wxq
+E.2 66 22 vpmovsxbq Vx,Wxo
+E.2 66 23 vpmovsxwd Vx,Wxh
+E.2 66 24 vpmovsxwq Vx,Wxq
+E.2 66 25 W0 vpmovsxdq Vx,Wxh
+E.2 F3 20 W0 vpmovswb Wxh,Vx
+E.2 F3 21 W0 vpmovsdb Wxq,Vx
+E.2 F3 22 W0 vpmovsqb Wxo,Vx
+E.2 F3 23 W0 vpmovsdw Wxh,Vx
+E.2 F3 24 W0 vpmovsqw Wxq,Vx
+E.2 F3 25 W0 vpmovsqd Wxh,Vx
+E.2 66 26 W0 vptestmb KG,Hx,Wx
+E.2 66 26 W1 vptestmw KG,Hx,Wx
+E.2 66 27 W0 vptestmd KG,Hx,Wx | b4
+E.2 66 27 W1 vptestmq KG,Hx,Wx | b8
+E.2 F3 26 W0 vptestnmb KG,Hx,Wx
+E.2 F3 26 W1 vptestnmw KG,Hx,Wx
+E.2 F3 27 W0 vptestnmd KG,Hx,Wx | b4
+E.2 F3 27 W1 vptestnmq KG,Hx,Wx | b8
+E.2 66 28 W1 vpmuldq Vx,Hx,Wx | b8
+E.2 F3 28 r W0 vpmovm2b Vx,KR
+E.2 F3 28 r W1 vpmovm2w Vx,KR
+E.2 66 29 W1 vpcmpeqq KG,Hx,Wx | b8
+E.2 F3 29 r W0 vpmovb2m KG,Ux
+E.2 F3 29 r W1 vpmovw2m KG,Ux
+E.2 66 2A m W0 vmovntdqa Vx,Mx
+E.2 F3 2A r W1 vpbroadcastmb2q Vx,KR
+E.2 66 2B W0 vpackusdw Vx,Hx,Wx | b4
+E.2 66 2C W0 vscalefps Vx,Hx,Wx | b4 er
+E.2 66 2C W1 vscalefpd Vx,Hx,Wx | b8 er
+E.2 66 2D W0 vscalefss Vdq,Hdq,Wss | er
+E.2 66 2D W1 vscalefsd Vdq,Hdq,Wsd | er
+E.2 66 30 vpmovzxbw Vx,Wxh
+E.2 66 31 vpmovzxbd Vx,Wxq
+E.2 66 32 vpmovzxbq Vx,Wxo
+E.2 66 33 vpmovzxwd Vx,Wxh
+E.2 66 34 vpmovzxwq Vx,Wxq
+E.2 66 35 W0 vpmovzxdq Vx,Wxh
+E.2 F3 30 W0 vpmovwb Wxh,Vx
+E.2 F3 31 W0 vpmovdb Wxq,Vx
+E.2 F3 32 W0 vpmovqb Wxo,Vx
+E.2 F3 33 W0 vpmovdw Wxh,Vx
+E.2 F3 34 W0 vpmovqw Wxq,Vx
+E.2 F3 35 W0 vpmovqd Wxh,Vx
+E.2 66 36 L1+ W0 vpermd Vx,Hx,Wx | b4
+E.2 66 36 L1+ W1 vpermq Vx,Hx,Wx | b8
+E.2 66 37 W1 vpcmpgtq KG,Hx,Wx | b8
+E.2 66 38 vpminsb Vx,Hx,Wx
+E.2 F3 38 r W0 vpmovm2d Vx,KR
+E.2 F3 38 r W1 vpmovm2q Vx,KR
+E.2 66 39 W0 vpminsd Vx,Hx,Wx | b4
+E.2 66 39 W1 vpminsq Vx,Hx,Wx | b8
+E.2 F3 39 r W0 vpmovd2m KG,Ux
+E.2 F3 39 r W1 vpmovq2m KG,Ux
+E.2 66 3A vpminuw Vx,Hx,Wx
+E.2 F3 3A r W0 vpbroadcastmw2d Vx,KR
+E.2 66 3B W0 vpminud Vx,Hx,Wx | b4
+E.2 66 3B W1 vpminuq Vx,Hx,Wx | b8
+E.2 66 3C vpmaxsb Vx,Hx,Wx
+E.2 66 3D W0 vpmaxsd Vx,Hx,Wx | b4
+E.2 66 3D W1 vpmaxsq Vx,Hx,Wx | b8
+E.2 66 3E vpmaxuw Vx,Hx,Wx
+E.2 66 3F W0 vpmaxud Vx,Hx,Wx | b4
+E.2 66 3F W1 vpmaxuq Vx,Hx,Wx | b8
+E.2 66 40 W0 vpmulld Vx,Hx,Wx | b4
+E.2 66 40 W1 vpmullq Vx,Hx,Wx | b8
+E.2 66 42 W0 vgetexpps Vx,Wx | b4 sae
+E.2 66 42 W1 vgetexppd Vx,Wx | b8 sae
+E.2 66 43 W0 vgetexpss Vdq,Hdq,Wss | sae
+E.2 66 43 W1 vgetexpsd Vdq,Hdq,Wsd | sae
+E.2 66 44 W0 vplzcntd Vx,Wx | b4
+E.2 66 44 W1 vplzcntq Vx,Wx | b8
+E.2 66 45 W0 vpsrlvd Vx,Hx,Wx | b4 noevex
+E.2 66 45 W1 vpsrlvq Vx,Hx,Wx | b8
+E.2 66 46 W0 vpsravd Vx,Hx,Wx | b4 noevex
+E.2 66 46 W1 vpsravq Vx,Hx,Wx | b8
+E.2 66 47 W0 vpsllvd Vx,Hx,Wx | b4 noevex
+E.2 66 47 W1 vpsllvq Vx,Hx,Wx | b8
+E.2 66 4C W0 vrcp14ps Vx,Wx | b4
+E.2 66 4C W1 vrcp14pd Vx,Wx | b8
+E.2 66 4D W0 vrcp14ss Vdq,Hdq,Wss
+E.2 66 4D W1 vrcp14sd Vdq,Hdq,Wsd
+E.2 66 4E W0 vrsqrt14ps Vx,Wx | b4
+E.2 66 4E W1 vrsqrt14pd Vx,Wx | b8
+E.2 66 4F W0 vrsqrt14ss Vdq,Hdq,Wss
+E.2 66 4F W1 vrsqrt14sd Vdq,Hdq,Wsd
+E.2 66 50 W0 vpdpbusd Vx,Hx,Wx | b4
+E.2 66 51 W0 vpdpbusds Vx,Hx,Wx | b4
+E.2 66 52 W0 vpdpwssd Vx,Hx,Wx | b4
+E.2 66 53 W0 vpdpwssds Vx,Hx,Wx | b4
+E.2 66 54 W0 vpopcntb Vx,Wx
+E.2 66 54 W1 vpopcntw Vx,Wx
+E.2 66 55 W0 vpopcntd Vx,Wx | b4
+E.2 66 55 W1 vpopcntq Vx,Wx | b8
+E.2 66 58 W0 vpbroadcastd Vx,Wss
+E.2 66 59 W0 vbroadcasti32x2 Vx,Wsd
+E.2 66 59 W1 vpbroadcastq Vx,Wsd
+E.2 66 5A m L1+ W0 vbroadcasti32x4 Vx,Mdq
+E.2 66 5A m L1+ W1 vbroadcasti64x2 Vx,Mdq
+E.2 66 5B m L2 W0 vbroadcasti32x8 Vx,Mqq
+E.2 66 5B m L2 W1 vbroadcasti64x4 Vx,Mqq
+E.2 66 62 W0 vpexpandb Vx,Wx | t1b
+E.2 66 62 W1 vpexpandw Vx,Wx | t1w
+E.2 66 63 W0 vpcompressb Wx,Vx | t1b
+E.2 66 63 W1 vpcompressw Wx,Vx | t1w
+E.2 66 64 W0 vpblendmd Vx,Hx,Wx | b4
+E.2 66 64 W1 vpblendmq Vx,Hx,Wx | b8
+E.2 66 65 W0 vblendmps Vx,Hx,Wx | b4
+E.2 66 65 W1 vblendmpd Vx,Hx,Wx | b8
+E.2 66 66 W0 vpblendmb Vx,Hx,Wx
+E.2 66 66 W1 vpblendmw Vx,Hx,Wx
+E.2 66 70 W1 vpshldvw Vx,Hx,Wx
+E.2 66 71 W0 vpshldvd Vx,Hx,Wx | b4
+E.2 66 71 W1 vpshldvq Vx,Hx,Wx | b8
+E.2 66 72 W1 vpshrdvw Vx,Hx,Wx
+E.2 66 73 W0 vpshrdvd Vx,Hx,Wx | b4
+E.2 66 73 W1 vpshrdvq Vx,Hx,Wx | b8
+E.2 66 75 W0 vpermi2b Vx,Hx,Wx
+E.2 66 75 W1 vpermi2w Vx,Hx,Wx
+E.2 66 76 W0 vpermi2d Vx,Hx,Wx | b4
+E.2 66 76 W1 vpermi2q Vx,Hx,Wx | b8
+E.2 66 77 W0 vpermi2ps Vx,Hx,Wx | b4
+E.2 66 77 W1 vpermi2pd Vx,Hx,Wx | b8
+E.2 66 78 W0 vpbroadcastb Vx,Wsb
+E.2 66 79 W0 vpbroadcastw Vx,Wsh
+E.2 66 7A r W0 vpbroadcastb Vx,Rd
+E.2 66 7B r W0 vpbroadcastw Vx,Rd
+E.2 66 7C r W0 vpbroadcastd Vx,Rd
+E.2 66 7C r W1 vpbroadcastq Vx,Rq
+E.2 66 7D W0 vpermt2b Vx,Hx,Wx
+E.2 66 7D W1 vpermt2w Vx,Hx,Wx
+E.2 66 7E W0 vpermt2d Vx,Hx,Wx | b4
+E.2 66 7E W1 vpermt2q Vx,Hx,Wx | b8
+E.2 66 7F W0 vpermt2ps Vx,Hx,Wx | b4
+E.2 66 7F W1 vpermt2pd Vx,Hx,Wx | b8
+E.2 66 83 W1 vpmultishiftqb Vx,Hx,Wx | b8
+E.2 66 88 W0 vexpandps Vx,Wx | t1
+E.2 66 88 W1 vexpandpd Vx,Wx | t1
+E.2 66 89 W0 vpexpandd Vx,Wx | t1
+E.2 66 89 W1 vpexpandq Vx,Wx | t1
+E.2 66 8A W0 vcompressps Wx,Vx | t1
+E.2 66 8A W1 vcompresspd Wx,Vx | t1
+E.2 66 8B W0 vpcompressd Wx,Vx | t1
+E.2 66 8B W1 vpcompressq Wx,Vx | t1
+E.2 66 8D W0 vpermb Vx,Hx,Wx
+E.2 66 8D W1 vpermw Vx,Hx,Wx
+E.2 66 8F W0 vpshufbitqmb KG,Hx,Wx
+E.2 66 90 W0 vpgatherdd Vx,VSd
+E.2 66 90 W1 vpgatherdq Vx,VSHq
+E.2 66 91 W0 vpgatherqd Vxh,VSd
+E.2 66 91 W1 vpgatherqq Vx,VSq
+E.2 66 92 W0 vgatherdps Vx,VSd
+E.2 66 92 W1 vgatherdpd Vx,VSHq
+E.2 66 93 W0 vgatherqps Vxh,VSd
+E.2 66 93 W1 vgatherqpd Vx,VSq
+E.2 66 96 W0 vfmaddsub132ps Vx,Hx,Wx | b4 er
+E.2 66 96 W1 vfmaddsub132pd Vx,Hx,Wx | b8 er
+E.2 66 97 W0 vfmsubadd132ps Vx,Hx,Wx | b4 er
+E.2 66 97 W1 vfmsubadd132pd Vx,Hx,Wx | b8 er
+E.2 66 98 W0 vfmadd132ps Vx,Hx,Wx | b4 er
+E.2 66 98 W1 vfmadd132pd Vx,Hx,Wx | b8 er
+E.2 66 99 W0 vfmadd132ss Vdq,Hdq,Wss | er
+E.2 66 99 W1 vfmadd132sd Vdq,Hdq,Wsd | er
+E.2 66 9A W0 vfmsub132ps Vx,Hx,Wx | b4 er
+E.2 66 9A W1 vfmsub132pd Vx,Hx,Wx | b8 er
+E.2 66 9B W0 vfmsub132ss Vdq,Hdq,Wss | er
+E.2 66 9B W1 vfmsub132sd Vdq,Hdq,Wsd | er
+E.2 66 9C W0 vfnmadd132ps Vx,Hx,Wx | b4 er
+E.2 66 9C W1 vfnmadd132pd Vx,Hx,Wx | b8 er
+E.2 66 9D W0 vfnmadd132ss Vdq,Hdq,Wss | er
+E.2 66 9D W1 vfnmadd132sd Vdq,Hdq,Wsd | er
+E.2 66 9E W0 vfnmsub132ps Vx,Hx,Wx | b4 er
+E.2 66 9E W1 vfnmsub132pd Vx,Hx,Wx | b8 er
+E.2 66 9F W0 vfnmsub132ss Vdq,Hdq,Wss | er
+E.2 66 9F W1 vfnmsub132sd Vdq,Hdq,Wsd | er
+E.2 66 A0 W0 vpscatterdd VSd,Vx
+E.2 66 A0 W1 vpscatterdq VSHq,Vx
+E.2 66 A1 W0 vpscatterqd VSd,Vxh
+E.2 66 A1 W1 vpscatterqq VSq,Vx
+E.2 66 A2 W0 vscatterdps VSd,Vx
+E.2 66 A2 W1 vscatterdpd VSHq,Vx
+E.2 66 A3 W0 vscatterqps VSd,Vxh
+E.2 66 A3 W1 vscatterqpd VSq,Vx
+E.2 66 A6 W0 vfmaddsub213ps Vx,Hx,Wx | b4 er
+E.2 66 A6 W1 vfmaddsub213pd Vx,Hx,Wx | b8 er
+E.2 66 A7 W0 vfmsubadd213ps Vx,Hx,Wx | b4 er
+E.2 66 A7 W1 vfmsubadd213pd Vx,Hx,Wx | b8 er
+E.2 66 A8 W0 vfmadd213ps Vx,Hx,Wx | b4 er
+E.2 66 A8 W1 vfmadd213pd Vx,Hx,Wx | b8 er
+E.2 66 A9 W0 vfmadd213ss Vdq,Hdq,Wss | er
+E.2 66 A9 W1 vfmadd213sd Vdq,Hdq,Wsd | er
+E.2 66 AA W0 vfmsub213ps Vx,Hx,Wx | b4 er
+E.2 66 AA W1 vfmsub213pd Vx,Hx,Wx | b8 er
+E.2 66 AB W0 vfmsub213ss Vdq,Hdq,Wss | er
+E.2 66 AB W1 vfmsub213sd Vdq,Hdq,Wsd | er
+E.2 66 AC W0 vfnmadd213ps Vx,Hx,Wx | b4 er
+E.2 66 AC W1 vfnmadd213pd Vx,Hx,Wx | b8 er
+E.2 66 AD W0 vfnmadd213ss Vdq,Hdq,Wss | er
+E.2 66 AD W1 vfnmadd213sd Vdq,Hdq,Wsd | er
+E.2 66 AE W0 vfnmsub213ps Vx,Hx,Wx | b4 er
+E.2 66 AE W1 vfnmsub213pd Vx,Hx,Wx | b8 er
+E.2 66 AF W0 vfnmsub213ss Vdq,Hdq,Wss | er
+E.2 66 AF W1 vfnmsub213sd Vdq,Hdq,Wsd | er
+E.2 66 B4 W1 vpmadd52luq Vx,Hx,Wx | b8
+E.2 66 B5 W1 vpmadd52huq Vx,Hx,Wx | b8
+E.2 66 B6 W0 vfmaddsub231ps Vx,Hx,Wx | b4 er
+E.2 66 B6 W1 vfmaddsub231pd Vx,Hx,Wx | b8 er
+E.2 66 B7 W0 vfmsubadd231ps Vx,Hx,Wx | b4 er
+E.2 66 B7 W1 vfmsubadd231pd Vx,Hx,Wx | b8 er
+E.2 66 B8 W0 vfmadd231ps Vx,Hx,Wx | b4 er
+E.2 66 B8 W1 vfmadd231pd Vx,Hx,Wx | b8 er
+E.2 66 B9 W0 vfmadd231ss Vdq,Hdq,Wss | er
+E.2 66 B9 W1 vfmadd231sd Vdq,Hdq,Wsd | er
+E.2 66 BA W0 vfmsub231ps Vx,Hx,Wx | b4 er
+E.2 66 BA W1 vfmsub231pd Vx,Hx,Wx | b8 er
+E.2 66 BB W0 vfmsub231ss Vdq,Hdq,Wss | er
+E.2 66 BB W1 vfmsub231sd Vdq,Hdq,Wsd | er
+E.2 66 BC W0 vfnmadd231ps Vx,Hx,Wx | b4 er
+E.2 66 BC W1 vfnmadd231pd Vx,Hx,Wx | b8 er
+E.2 66 BD W0 vfnmadd231ss Vdq,Hdq,Wss | er
+E.2 66 BD W1 vfnmadd231sd Vdq,Hdq,Wsd | er
+E.2 66 BE W0 vfnmsub231ps Vx,Hx,Wx | b4 er
+E.2 66 BE W1 vfnmsub231pd Vx,Hx,Wx | b8 er
+E.2 66 BF W0 vfnmsub231ss Vdq,Hdq,Wss | er
+E.2 66 BF W1 vfnmsub231sd Vdq,Hdq,Wsd | er
+E.2 66 C4 W0 vpconflictd Vx,Wx | b4
+E.2 66 C4 W1 vpconflictq Vx,Wx | b8
+E.2 66 CF W0 vgf2p8mulb Vx,Hx,Wx
+E.2 66 DC vaesenc Vx,Hx,Wx
+E.2 66 DD vaesenclast Vx,Hx,Wx
+E.2 66 DE vaesdec Vx,Hx,Wx
+E.2 66 DF vaesdeclast Vx,Hx,Wx
+
+# ---- map 3 (0F 3A) --------------------------------------------------------
+
+E.3 66 00 L1+ W1 vpermq Vx,Wx,Ib | b8
+E.3 66 01 L1+ W1 vpermpd Vx,Wx,Ib | b8
+E.3 66 03 W0 valignd Vx,Hx,Wx,Ib | b4
+E.3 66 03 W1 valignq Vx,Hx,Wx,Ib | b8
+E.3 66 04 W0 vpermilps Vx,Wx,Ib | b4
+E.3 66 05 W1 vpermilpd Vx,Wx,Ib | b8
+E.3 66 08 W0 vrndscaleps Vx,Wx,Ib | b4 sae
+E.3 66 09 W1 vrndscalepd Vx,Wx,Ib | b8 sae
+E.3 66 0A W0 vrndscaless Vdq,Hdq,Wss,Ib | sae
+E.3 66 0B W1 vrndscalesd Vdq,Hdq,Wsd,Ib | sae
+E.3 66 0F vpalignr Vx,Hx,Wx,Ib
+E.3 66 14 L0 vpextrb Edb,Vdq,Ib
+E.3 66 15 L0 vpextrw Edw,Vdq,Ib
+E.3 66 16 L0 W1 vpextrq Eq,Vdq,Ib
+E.3 66 16 L0 W0 vpextrd Ed,Vdq,Ib
+E.3 66 17 L0 vextractps Egd,Vdq,Ib
+E.3 66 18 L1+ W0 vinsertf32x4 Vx,Hx,Wdq,Ib
+E.3 66 18 L1+ W1 vinsertf64x2 Vx,Hx,Wdq,Ib
+E.3 66 19 L1+ W0 vextractf32x4 Wdq,Vx,Ib
+E.3 66 19 L1+ W1 vextractf64x2 Wdq,Vx,Ib
+E.3 66 1A L2 W0 vinsertf32x8 Vx,Hx,Wqq,Ib
+E.3 66 1A L2 W1 vinsertf64x4 Vx,Hx,Wqq,Ib
+E.3 66 1B L2 W0 vextractf32x8 Wqq,Vx,Ib
+E.3 66 1B L2 W1 vextractf64x4 Wqq,Vx,Ib
+E.3 66 1D W0 vcvtps2ph Wxh,Vx,Ib | sae
+E.3 66 1E W0 vpcmpud KG,Hx,Wx,Ib | b4 vpcmp
+E.3 66 1E W1 vpcmpuq KG,Hx,Wx,Ib | b8 vpcmp
+E.3 66 1F W0 vpcmpd KG,Hx,Wx,Ib | b4 vpcmp
+E.3 66 1F W1 vpcmpq KG,Hx,Wx,Ib | b8 vpcmp
+E.3 66 20 L0 vpinsrb Vdq,Hdq,Edb,Ib
+E.3 66 21 L0 W0 vinsertps Vdq,Hdq,Wss,Ib
+E.3 66 22 L0 W1 vpinsrq Vdq,Hdq,Eq,Ib
+E.3 66 22 L0 W0 vpinsrd Vdq,Hdq,Ed,Ib
+E.3 66 23 L1+ W0 vshuff32x4 Vx,Hx,Wx,Ib | b4
+E.3 66 23 L1+ W1 vshuff64x2 Vx,Hx,Wx,Ib | b8
+E.3 66 25 W0 vpternlogd Vx,Hx,Wx,Ib | b4
+E.3 66 25 W1 vpternlogq Vx,Hx,Wx,Ib | b8
+E.3 66 26 W0 vgetmantps Vx,Wx,Ib | b4 sae
+E.3 66 26 W1 vgetmantpd Vx,Wx,Ib | b8 sae
+E.3 66 27 W0 vgetmantss Vdq,Hdq,Wss,Ib | sae
+E.3 66 27 W1 vgetmantsd Vdq,Hdq,Wsd,Ib | sae
+E.3 66 38 L1+ W0 vinserti32x4 Vx,Hx,Wdq,Ib
+E.3 66 38 L1+ W1 vinserti64x2 Vx,Hx,Wdq,Ib
+E.3 66 39 L1+ W0 vextracti32x4 Wdq,Vx,Ib
+E.3 66 39 L1+ W1 vextracti64x2 Wdq,Vx,Ib
+E.3 66 3A L2 W0 vinserti32x8 Vx,Hx,Wqq,Ib
+E.3 66 3A L2 W1 vinserti64x4 Vx,Hx,Wqq,Ib
+E.3 66 3B L2 W0 vextracti32x8 Wqq,Vx,Ib
+E.3 66 3B L2 W1 vextracti64x4 Wqq,Vx,Ib
+E.3 66 3E W0 vpcmpub KG,Hx,Wx,Ib | vpcmp
+E.3 66 3E W1 vpcmpuw KG,Hx,Wx,Ib | vpcmp
+E.3 66 3F W0 vpcmpb KG,Hx,Wx,Ib | vpcmp
+E.3 66 3F W1 vpcmpw KG,Hx,Wx,Ib | vpcmp
+E.3 66 42 W0 vdbpsadbw Vx,Hx,Wx,Ib
+E.3 66 43 L1+ W0 vshufi32x4 Vx,Hx,Wx,Ib | b4
+E.3 66 43 L1+ W1 vshufi64x2 Vx,Hx,Wx,Ib | b8
+E.3 66 44 vpclmulqdq Vx,Hx,Wx,Ib | pclmul
+E.3 66 50 W0 vrangeps Vx,Hx,Wx,Ib | b4 sae
+E.3 66 50 W1 vrangepd Vx,Hx,Wx,Ib | b8 sae
+E.3 66 51 W0 vrangess Vdq,Hdq,Wss,Ib | sae
+E.3 66 51 W1 vrangesd Vdq,Hdq,Wsd,Ib | sae
+E.3 66 54 W0 vfixupimmps Vx,Hx,Wx,Ib | b4 sae
+E.3 66 54 W1 vfixupimmpd Vx,Hx,Wx,Ib | b8 sae
+E.3 66 55 W0 vfixupimmss Vdq,Hdq,Wss,Ib | sae
+E.3 66 55 W1 vfixupimmsd Vdq,Hdq,Wsd,Ib | sae
+E.3 66 56 W0 vreduceps Vx,Wx,Ib | b4 sae
+E.3 66 56 W1 vreducepd Vx,Wx,Ib | b8 sae
+E.3 66 57 W0 vreducess Vdq,Hdq,Wss,Ib | sae
+E.3 66 57 W1 vreducesd Vdq,Hdq,Wsd,Ib | sae
+E.3 66 66 W0 vfpclassps KG,Wx,Ib | b4 bxa
+E.3 66 66 W1 vfpclasspd KG,Wx,Ib | b8 bxa
+E.3 66 67 W0 vfpclassss KG,Wss,Ib
+E.3 66 67 W1 vfpclasssd KG,Wsd,Ib
+E.3 66 70 W1 vpshldw Vx,Hx,Wx,Ib
+E.3 66 71 W0 vpshldd Vx,Hx,Wx,Ib | b4
+E.3 66 71 W1 vpshldq Vx,Hx,Wx,Ib | b8
+E.3 66 72 W1 vpshrdw Vx,Hx,Wx,Ib
+E.3 66 73 W0 vpshrdd Vx,Hx,Wx,Ib | b4
+E.3 66 73 W1 vpshrdq Vx,Hx,Wx,Ib | b8
+E.3 66 CE W1 vgf2p8affineqb Vx,Hx,Wx,Ib | b8
+E.3 66 CF W1 vgf2p8affineinvqb Vx,Hx,Wx,Ib | b8

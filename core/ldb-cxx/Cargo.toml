@@ -1,0 +1,26 @@
+[package]
+name = "ldb-cxx"
+description = "Verified core: recognisers and bounded traversal views for C++ standard-library types (libstdc++)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3). ldb-fmt depends on this
+# crate (it drives the views while rendering), and so does ldb-cexpr (`v[i]`,
+# `*p`, `p->m` in expressions), so this crate reads DWARF through ldb-dwarf
+# directly and must not depend on ldb-fmt.
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+ldb-dwarf = { path = "../ldb-dwarf" }
+
+# Tests only: render through ldb-fmt (a dev-dependency cycle, which Cargo
+# allows), locate DWARF sections in compiled test programs.
+[dev-dependencies]
+ldb-fmt = { path = "../ldb-fmt" }
+ldb-elf = { path = "../ldb-elf" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

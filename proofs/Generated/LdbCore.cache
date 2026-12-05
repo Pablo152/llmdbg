@@ -1,0 +1,9 @@
+# Written by scripts/check.sh --update: SHA-256 of the inputs of the translation
+# (LLBC, Aeneas, splitter) and of the Lean files they gave. The gate skips Aeneas and
+# the split while all of them match.
+llbc cb01783132a8edb9f16fd73ef20d3ad2124f6246bfea5cf8a723f47dc5d5c868
+aeneas f416637c7fd740a691b4e664c30229f742b6a0965ecd12ef83edbabaeb434a26
+command aeneas -backend lean -no-progress-bar -dest <dir> ldb_core.llbc
+splitter 64bfc290c09e3c0abedef7306ae37b2c6b0fdc3b6320bc0856439496d1be9ece
+command python3 scripts/split_generated.py <dir>/LdbCore.lean <out>
+output 022066818e3fee9dd712c8c211b023f4225c7d9ac986480d168450a47ef13aa8

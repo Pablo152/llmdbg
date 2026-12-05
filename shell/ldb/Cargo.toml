@@ -1,0 +1,24 @@
+[package]
+name = "ldb"
+description = "Shell: the ldb client and the ldbd daemon (thin binaries over ldb-session)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ldb"
+path = "src/bin/ldb.rs"
+
+[[bin]]
+name = "ldbd"
+path = "src/bin/ldbd.rs"
+
+[dependencies]
+ldb-session = { path = "../ldb-session" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+ldb-sys = { path = "../ldb-sys" }
+ldb-x86 = { path = "../../core/ldb-x86" }

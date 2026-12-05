@@ -1,0 +1,9 @@
+# link order matters: startup first
+startup.od
+system.od
+main.od
+uart.od
+crc.od
+updater.od
+log.od
+flashdrv.od

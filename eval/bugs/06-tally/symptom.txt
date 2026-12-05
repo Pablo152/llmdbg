@@ -1,0 +1,37 @@
+tally load test fails its own self-check
+========================================
+
+The nightly load test of tally (our point-of-sale aggregation tool) has
+started failing. It runs the built-in generator, which produces the same
+400,000 transactions every time, so the report should be identical from run
+to run. Instead the self-check at the end fails, and the store totals change
+from one run to the next.
+
+Command (from this directory):
+
+    ./build/tally -s 400000
+
+What happens (one run; the exact numbers differ on every run, the failure
+does not):
+
+    tally: 400000 lines, 0 malformed, 0 in unknown currencies, 4 workers
+
+    store      txns     sales  refunds   voids        gross EUR   refunded EUR          net EUR
+    S01       66852     56138     8020    2723     7,696,384.36   1,064,502.19     6,629,379.77
+    S02       66561     56040     7894    2653     7,717,139.75   1,094,518.54     6,621,625.42
+    ...
+    all      399815    336131    47911   15958    45,928,247.16   6,556,947.07    39,364,428.22
+    ...
+    self-check: S01: 66852 transactions but 66881 sales + refunds + voids
+    self-check: S01: net 6,629,379.77 != gross - refunded 6,631,882.17
+    ...
+    self-check: stores hold 399815 transactions, workers accounted 400000
+    self-check: stores net 39,364,428.22 EUR, workers net 39,371,300.09 EUR
+    self-check: FAILED
+
+Exit status 1. It fails on every run we have tried, with or without ASLR.
+
+Expected: the same report on every run, ending in "self-check: ok" with
+exit status 0. The "all" row should read
+
+    all      400000    336131    47911   15958    45,928,247.16   6,556,947.07    39,371,300.09

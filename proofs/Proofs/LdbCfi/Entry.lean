@@ -61,7 +61,7 @@ theorem FrameSection.entry_id.spec (self : FrameSection) (entry : Slice Std.U8)
   step_auto
   all_goals (try simp only [pointer.Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- What `entry_header` guarantees about the header it returns. -/
 def HeaderPost (self : FrameSection) (off : Std.Usize) :
@@ -76,7 +76,7 @@ theorem FrameSection.entry_header.spec0 (self : FrameSection) (off : Std.Usize) 
   step_auto
   all_goals (try simp only [HeaderPost, pointer.Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- `h` is the header `entry_header` returns for the entry at `off`. A `def`, so that `simp`
 leaves it alone; `entry_header` is a function, hence `HeaderAt.unique`. -/
@@ -111,7 +111,7 @@ theorem FrameSection.next_entry_offset.spec (self : FrameSection) (off : Std.Usi
   unfold FrameSection.next_entry_offset
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-! ## CIEs -/
 
@@ -135,7 +135,7 @@ theorem augmentation_loop.body.spec (buf : Slice Std.U8) (s_end : Std.Usize)
     ⦃ LoopPost (fun _ => True) (fun _ => True) (fun st => s_end.val - st.2.1.val) (a, i, p) ⦄ := by
   unfold augmentation_loop.body LoopPost
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem augmentation_loop.spec (buf : Slice Std.U8) (s_end : Std.Usize)
@@ -169,7 +169,7 @@ theorem FrameSection.cie_at.spec (self : FrameSection) (off : Std.Usize) :
   unfold FrameSection.cie_at
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem FrameSection.augmentation_string.spec (self : FrameSection) (cie : Cie) :
@@ -180,7 +180,7 @@ theorem FrameSection.augmentation_string.spec (self : FrameSection) (cie : Cie) 
   unfold FrameSection.augmentation_string
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step] theorem FrameSection.eh_frame.spec (data : Slice Std.U8) (bases : Bases) :
     FrameSection.eh_frame data bases ⦃ (s : FrameSection) => s.data = data ⦄ := by
@@ -207,7 +207,7 @@ theorem FrameSection.offset_of.spec (self : FrameSection) (addr : Std.U64) :
       | .Err _ => True ⦄ := by
   unfold FrameSection.offset_of
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-! ## FDEs -/
 
@@ -262,7 +262,7 @@ theorem FrameSection.fde_at.spec0 (self : FrameSection) (off : Std.Usize) :
   unfold FrameSection.fde_at FdePost
   step_auto
   all_goals (try resolve_branches)
-  all_goals (try cfi_finish)
+  all_goals (try finish_auto)
   all_goals
     obtain ⟨hA, hB, hC, hD, hE⟩ := r_post
     simp only [‹r1 = _›] at r1_post
@@ -301,7 +301,7 @@ theorem FrameSection.find_fde_linear_loop.body.spec (s : Slice Std.U8) (sk : Sec
   unfold FrameSection.find_fde_linear_loop.body LoopPost LinearPost
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- **`find_fde_linear`**: terminates (every entry is at least 4 bytes, `entry_header`), and
 returns `some o` only if `fde_at o` is an FDE covering `pc`. -/

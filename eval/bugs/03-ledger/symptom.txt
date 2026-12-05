@@ -1,0 +1,117 @@
+Subject: March 2024 statement does not match the bank
+
+We turn the CSV export of our current account (online banking, German
+format, the default "de" profile) into monthly statements with ledger.
+The March 2024 statement it prints does not agree with the bank's own
+statement for March: the bank lists 30 bookings, an opening balance of
+3.556,38 EUR and a closing balance of 4.774,27 EUR.  ledger lists only 22
+bookings and both balances are different.  Some bookings that are in the
+CSV are simply not on the statement, for example
+
+    03.03.2024  TELEKOM MOBILFUNK RECHNUNG   -29,99
+    29.03.2024  SHELL STATION 88             -69,77
+
+The February and April statements look wrong in the same way.  Nothing is
+printed on stderr and the exit status is 0.  It is the same on every run
+(with or without ASLR).
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/ledger -a "Girokonto 4471" -r data/rules.txt -c -m 2024-03 data/giro-2024q1.csv
+
+What we get:
+
+    Statement  Girokonto 4471 (EUR)
+    Period     March 2024 (2024-03-01 .. before 2024-04-01)
+
+    Date        Description                                      Amount        Balance
+                Opening balance                                               3.119,71
+    2024-03-01  MIETE WOHNUNG HAUPTSTR 12 LANDLORD GMBH         -950,00       2.169,71
+    2024-03-03  STADTWERKE STROM ABSCHLAG                        -64,00       2.105,71
+    2024-03-05  EDEKA NEUKAUF                                    -87,41       2.018,30
+    2024-03-06  ALDI SUED FIL 112                                -22,21       1.996,09
+    2024-03-07  KAFFEEROESTEREI NORD                             -10,99       1.985,10
+    2024-03-08  REWE MARKT 0427                                  -64,88       1.920,22
+    2024-03-09  KAFFEEROESTEREI NORD                             -13,54       1.906,68
+    2024-03-11  ALDI SUED FIL 112                                -70,93       1.835,75
+    2024-03-13  REWE MARKT 0427                                  -80,21       1.755,54
+    2024-03-14  MENSA UNI                                         -6,78       1.748,76
+    2024-03-15  MUSIKSCHULE BEITRAG                              -45,00       1.703,76
+    2024-03-16  REWE MARKT 0427                                  -40,70       1.663,06
+    2024-03-18  REWE MARKT 0427                                  -66,29       1.596,77
+    2024-03-19  BAECKEREI HOFMANN                                 -5,91       1.590,86
+    2024-03-20  ERSTATTUNG KRANKENKASSE                           87,60       1.678,46
+    2024-03-22  BUCHHANDLUNG LEHMANN                             -56,42       1.622,04
+    2024-03-23  LIDL DIENSTL                                     -31,93       1.590,11
+    2024-03-25  ALDI SUED FIL 112                                -42,08       1.548,03
+    2024-03-26  BAECKEREI HOFMANN                                -13,68       1.534,35
+    2024-03-28  GEHALT ACME ANLAGENBAU GMBH                    3.120,45       4.654,80
+    2024-03-29  KAFFEEROESTEREI NORD                             -14,21       4.640,59
+    2024-03-30  MENSA UNI                                         -6,05       4.634,54
+                Closing balance                                               4.634,54
+
+    Transactions: 22   Credits: 3.208,05   Debits: -1.693,22
+
+    By category
+      Gehalt                         3.120,45     1
+      Miete                           -950,00     1
+      Lebensmittel                    -506,64     9
+      Gesundheit                        87,60     1
+      Cafe                             -71,16     7
+      Nebenkosten                      -64,00     1
+      Sonstiges                        -56,42     1
+      Kinder                           -45,00     1
+
+What we expected (this matches the bank's statement):
+
+    Statement  Girokonto 4471 (EUR)
+    Period     March 2024 (2024-03-01 .. before 2024-04-01)
+
+    Date        Description                                      Amount        Balance
+                Opening balance                                               3.556,38
+    2024-03-01  MIETE WOHNUNG HAUPTSTR 12 LANDLORD GMBH         -950,00       2.606,38
+    2024-03-03  STADTWERKE STROM ABSCHLAG                        -64,00       2.542,38
+    2024-03-03  TELEKOM MOBILFUNK RECHNUNG                       -29,99       2.512,39
+    2024-03-05  EDEKA NEUKAUF                                    -87,41       2.424,98
+    2024-03-06  ALDI SUED FIL 112                                -22,21       2.402,77
+    2024-03-06  KAFFEEROESTEREI NORD                             -12,05       2.390,72
+    2024-03-07  KAFFEEROESTEREI NORD                             -10,99       2.379,73
+    2024-03-08  REWE MARKT 0427                                  -64,88       2.314,85
+    2024-03-09  KAFFEEROESTEREI NORD                             -13,54       2.301,31
+    2024-03-09  UEBERWEISUNG M SCHULZ GEBURTSTAG                 -50,00       2.251,31
+    2024-03-11  ALDI SUED FIL 112                                -70,93       2.180,38
+    2024-03-11  KAFFEEROESTEREI NORD                              -6,96       2.173,42
+    2024-03-13  REWE MARKT 0427                                  -80,21       2.093,21
+    2024-03-13  KAFFEEROESTEREI NORD                             -13,48       2.079,73
+    2024-03-13  BUCHHANDLUNG LEHMANN                             -49,08       2.030,65
+    2024-03-14  MENSA UNI                                         -6,78       2.023,87
+    2024-03-15  MUSIKSCHULE BEITRAG                              -45,00       1.978,87
+    2024-03-16  REWE MARKT 0427                                  -40,70       1.938,17
+    2024-03-18  REWE MARKT 0427                                  -66,29       1.871,88
+    2024-03-19  BAECKEREI HOFMANN                                 -5,91       1.865,97
+    2024-03-20  ERSTATTUNG KRANKENKASSE                           87,60       1.953,57
+    2024-03-22  BUCHHANDLUNG LEHMANN                             -56,42       1.897,15
+    2024-03-23  LIDL DIENSTL                                     -31,93       1.865,22
+    2024-03-25  ALDI SUED FIL 112                                -42,08       1.823,14
+    2024-03-26  BAECKEREI HOFMANN                                -13,68       1.809,46
+    2024-03-28  GEHALT ACME ANLAGENBAU GMBH                    3.120,45       4.929,91
+    2024-03-28  REWE MARKT 0427                                  -65,61       4.864,30
+    2024-03-29  KAFFEEROESTEREI NORD                             -14,21       4.850,09
+    2024-03-29  SHELL STATION 88                                 -69,77       4.780,32
+    2024-03-30  MENSA UNI                                         -6,05       4.774,27
+                Closing balance                                               4.774,27
+
+    Transactions: 30   Credits: 3.208,05   Debits: -1.990,16
+
+    By category
+      Gehalt                         3.120,45     1
+      Miete                           -950,00     1
+      Lebensmittel                    -572,25    10
+      Sonstiges                       -155,50     3
+      Cafe                            -103,65    10
+      Gesundheit                        87,60     1
+      Auto                             -69,77     1
+      Nebenkosten                      -64,00     1
+      Kinder                           -45,00     1
+      Telefon                          -29,99     1

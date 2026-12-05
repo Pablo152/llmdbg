@@ -19,13 +19,6 @@ namespace ldb_core.ldb_expr
 
 open eval op
 
-theorem ok_post {α : Type} {m : Result α} {p : α → Prop} {x : α} (h : m ⦃ p ⦄)
-    (hx : m = ok x) : p x := by
-  obtain ⟨y, hy, hp⟩ := exists_ok_of_spec h
-  rw [hx] at hy
-  have : x = y := by simpa using hy
-  subst this; exact hp
-
 /-! ## L1 -/
 
 theorem uleb_total (b : Slice Std.U8) (o : Std.Usize) : Total (uleb b o) := total_of_spec (uleb.spec b o)

@@ -1,6 +1,6 @@
 /-
 Proofs about the Aeneas translation of `core/ldb-dwarf/src/lib.rs`
-(`Generated/LdbCore.lean`, namespace `ldb_core.ldb_dwarf`).
+(`Generated/LdbDwarf.lean`, namespace `ldb_core.ldb_dwarf`).
 
 L1: every function is total. Each `@[step]` theorem is a total-correctness triple with no
 precondition (see `Proofs/LdbElf/Elf.lean`), so `step*` uses it in every later file of the
@@ -8,6 +8,7 @@ crate. The postconditions carry what the cursor proofs of the later modules need
 LEB128 readers return an offset strictly past the input and inside the buffer, and
 `read_uint` reads `size ∈ {1, 2, 3, 4, 8}` bytes inside the buffer.
 -/
+import Generated.LdbDwarf
 import Proofs.LdbBytes.Read
 import Proofs.LdbBytes.Leb128
 

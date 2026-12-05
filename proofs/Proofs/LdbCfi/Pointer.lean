@@ -22,7 +22,7 @@ theorem format_size.spec (format address_size : Std.U8) :
       ∀ s, o = some s → s.val ≤ 255 ⦄ := by
   unfold format_size
   step*
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem encoding_valid.spec (enc : Std.U8) :
@@ -49,7 +49,7 @@ theorem read_address.spec (buf : Slice Std.U8) (off : Std.Usize) (address_size :
   step_auto
   all_goals (try simp only [Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem read_value.spec (buf : Slice Std.U8) (off : Std.Usize) (format address_size : Std.U8) :
@@ -58,7 +58,7 @@ theorem read_value.spec (buf : Slice Std.U8) (off : Std.Usize) (format address_s
   step_auto
   all_goals (try simp only [Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem align_padding.spec (addr : Std.U64) (size : Std.U8) :
@@ -79,14 +79,14 @@ theorem value_start.spec (off : Std.Usize) (app : Std.U8) (ctx : PointerContext)
       | .Err _ => True ⦄ := by
   unfold value_start
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem application_base.spec (app : Std.U8) (p : Std.Usize) (ctx : PointerContext) :
     application_base app p ctx ⦃ (_ : core.result.Result Std.U64 Error) => True ⦄ := by
   unfold application_base
   step*
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- Postcondition of `read_encoded`: `omit` reads nothing; anything else reads at least one
 byte inside the buffer. -/
@@ -103,7 +103,7 @@ theorem read_encoded.spec (buf : Slice Std.U8) (off : Std.Usize) (enc : Std.U8)
   step_auto
   all_goals (try simp only [EncodedPost, Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem read_encoded_value.spec (buf : Slice Std.U8) (off : Std.Usize) (enc : Std.U8)
@@ -113,6 +113,6 @@ theorem read_encoded_value.spec (buf : Slice Std.U8) (off : Std.Usize) (enc : St
   step_auto
   all_goals (try simp only [EncodedPost, Past] at *)
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 end ldb_core.ldb_cfi.pointer

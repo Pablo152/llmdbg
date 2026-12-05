@@ -141,7 +141,7 @@ theorem Program.set_loc.spec (self : Program) (ctx : UnwindContext) (p : Std.Usi
   step_auto
   all_goals (try resolve_branches)
   all_goals (try simp only [pointer.Past] at *)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- `DW_CFA_restore`: the CIE's rule, which is in range by the invariant. -/
 @[step]
@@ -168,7 +168,7 @@ theorem Program.block.spec (self : Program) (p : Std.Usize) :
   unfold Program.block
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- Progress of one instruction: the next offset is strictly past `off` and inside the
 program. -/

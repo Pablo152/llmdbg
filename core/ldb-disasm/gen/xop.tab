@@ -1,0 +1,88 @@
+# AMD XOP (8F with map 8-10) and TBM, written from the AMD APM vol. 6
+# (XOP) and vol. 3 (TBM, LWP). Rare in practice (AMD family 15h only).
+
+X.8 - 85 L0 W0 vpmacssww Vdq,Hdq,Wdq,Ldq
+X.8 - 86 L0 W0 vpmacsswd Vdq,Hdq,Wdq,Ldq
+X.8 - 87 L0 W0 vpmacssdql Vdq,Hdq,Wdq,Ldq
+X.8 - 8E L0 W0 vpmacssdd Vdq,Hdq,Wdq,Ldq
+X.8 - 8F L0 W0 vpmacssdqh Vdq,Hdq,Wdq,Ldq
+X.8 - 95 L0 W0 vpmacsww Vdq,Hdq,Wdq,Ldq
+X.8 - 96 L0 W0 vpmacswd Vdq,Hdq,Wdq,Ldq
+X.8 - 97 L0 W0 vpmacsdql Vdq,Hdq,Wdq,Ldq
+X.8 - 9E L0 W0 vpmacsdd Vdq,Hdq,Wdq,Ldq
+X.8 - 9F L0 W0 vpmacsdqh Vdq,Hdq,Wdq,Ldq
+X.8 - A2 W0 vpcmov Vx,Hx,Wx,Lx
+X.8 - A2 W1 vpcmov Vx,Hx,Lx,Wx
+X.8 - A3 L0 W0 vpperm Vdq,Hdq,Wdq,Ldq
+X.8 - A3 L0 W1 vpperm Vdq,Hdq,Ldq,Wdq
+X.8 - A6 L0 W0 vpmadcsswd Vdq,Hdq,Wdq,Ldq
+X.8 - B6 L0 W0 vpmadcswd Vdq,Hdq,Wdq,Ldq
+X.8 - C0 L0 W0 vprotb Vdq,Wdq,Ib
+X.8 - C1 L0 W0 vprotw Vdq,Wdq,Ib
+X.8 - C2 L0 W0 vprotd Vdq,Wdq,Ib
+X.8 - C3 L0 W0 vprotq Vdq,Wdq,Ib
+X.8 - CC L0 W0 vpcomb Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - CD L0 W0 vpcomw Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - CE L0 W0 vpcomd Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - CF L0 W0 vpcomq Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - EC L0 W0 vpcomub Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - ED L0 W0 vpcomuw Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - EE L0 W0 vpcomud Vdq,Hdq,Wdq,Ib | vpcom
+X.8 - EF L0 W0 vpcomuq Vdq,Hdq,Wdq,Ib | vpcom
+X.9 - 01 /1 L0 blcfill By,Ey
+X.9 - 01 /2 L0 blsfill By,Ey
+X.9 - 01 /3 L0 blcs By,Ey
+X.9 - 01 /4 L0 tzmsk By,Ey
+X.9 - 01 /5 L0 blcic By,Ey
+X.9 - 01 /6 L0 blsic By,Ey
+X.9 - 01 /7 L0 t1mskc By,Ey
+X.9 - 02 /1 L0 blcmsk By,Ey
+X.9 - 02 /6 L0 blci By,Ey
+X.9 - 12 /0 r L0 llwpcb Ry
+X.9 - 12 /1 r L0 slwpcb Ry
+X.9 - 80 W0 vfrczps Vx,Wx
+X.9 - 81 W0 vfrczpd Vx,Wx
+X.9 - 82 L0 W0 vfrczss Vdq,Wss
+X.9 - 83 L0 W0 vfrczsd Vdq,Wsd
+X.9 - 90 L0 W0 vprotb Vdq,Wdq,Hdq
+X.9 - 90 L0 W1 vprotb Vdq,Hdq,Wdq
+X.9 - 91 L0 W0 vprotw Vdq,Wdq,Hdq
+X.9 - 91 L0 W1 vprotw Vdq,Hdq,Wdq
+X.9 - 92 L0 W0 vprotd Vdq,Wdq,Hdq
+X.9 - 92 L0 W1 vprotd Vdq,Hdq,Wdq
+X.9 - 93 L0 W0 vprotq Vdq,Wdq,Hdq
+X.9 - 93 L0 W1 vprotq Vdq,Hdq,Wdq
+X.9 - 94 L0 W0 vpshlb Vdq,Wdq,Hdq
+X.9 - 94 L0 W1 vpshlb Vdq,Hdq,Wdq
+X.9 - 95 L0 W0 vpshlw Vdq,Wdq,Hdq
+X.9 - 95 L0 W1 vpshlw Vdq,Hdq,Wdq
+X.9 - 96 L0 W0 vpshld Vdq,Wdq,Hdq
+X.9 - 96 L0 W1 vpshld Vdq,Hdq,Wdq
+X.9 - 97 L0 W0 vpshlq Vdq,Wdq,Hdq
+X.9 - 97 L0 W1 vpshlq Vdq,Hdq,Wdq
+X.9 - 98 L0 W0 vpshab Vdq,Wdq,Hdq
+X.9 - 98 L0 W1 vpshab Vdq,Hdq,Wdq
+X.9 - 99 L0 W0 vpshaw Vdq,Wdq,Hdq
+X.9 - 99 L0 W1 vpshaw Vdq,Hdq,Wdq
+X.9 - 9A L0 W0 vpshad Vdq,Wdq,Hdq
+X.9 - 9A L0 W1 vpshad Vdq,Hdq,Wdq
+X.9 - 9B L0 W0 vpshaq Vdq,Wdq,Hdq
+X.9 - 9B L0 W1 vpshaq Vdq,Hdq,Wdq
+X.9 - C1 L0 W0 vphaddbw Vdq,Wdq
+X.9 - C2 L0 W0 vphaddbd Vdq,Wdq
+X.9 - C3 L0 W0 vphaddbq Vdq,Wdq
+X.9 - C6 L0 W0 vphaddwd Vdq,Wdq
+X.9 - C7 L0 W0 vphaddwq Vdq,Wdq
+X.9 - CB L0 W0 vphadddq Vdq,Wdq
+X.9 - D1 L0 W0 vphaddubw Vdq,Wdq
+X.9 - D2 L0 W0 vphaddubd Vdq,Wdq
+X.9 - D3 L0 W0 vphaddubq Vdq,Wdq
+X.9 - D6 L0 W0 vphadduwd Vdq,Wdq
+X.9 - D7 L0 W0 vphadduwq Vdq,Wdq
+X.9 - DB L0 W0 vphaddudq Vdq,Wdq
+X.9 - E1 L0 W0 vphsubbw Vdq,Wdq
+X.9 - E2 L0 W0 vphsubwd Vdq,Wdq
+X.9 - E3 L0 W0 vphsubdq Vdq,Wdq
+X.10 - 10 L0 bextr Gy,Ey,Id
+X.10 - 12 /0 L0 lwpins By,Ed,Id
+X.10 - 12 /1 L0 lwpval By,Ed,Id

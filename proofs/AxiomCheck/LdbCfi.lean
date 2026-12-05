@@ -4,7 +4,7 @@ listed, and every declaration of the proof modules under `Proofs.LdbCfi`, depend
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbCfi.Total
+import Proofs.LdbCfi
 
 
 -- Proofs/LdbCfi/Total.lean
@@ -215,7 +215,6 @@ import Proofs.LdbCfi.Total
   ldb_core.ldb_cfi.program.RulesOk.mono
   ldb_core.ldb_cfi.program.CtxOk.mono
   ldb_core.ldb_cfi.program.EMPTY_RULES_ok
-  ldb_core.ldb_cfi.program.mem_set_of_mem
   ldb_core.ldb_cfi.program.RulesOk.set_reg
   ldb_core.ldb_cfi.program.CtxOk.set_reg
   ldb_core.ldb_cfi.program.CtxOk.set_cfa
@@ -303,7 +302,6 @@ import Proofs.LdbCfi.Total
 
 -- Proofs/LdbCfi/Util.lean
 #assert_standard_axioms
-  ldb_core.spec_self_eq
   ldb_core.ldb_cfi.from_residual_read_spec
   ldb_core.ldb_cfi.consts.DW_CFA_HIGH_MASK_val
   ldb_core.ldb_cfi.consts.DW_CFA_LOW_MASK_val

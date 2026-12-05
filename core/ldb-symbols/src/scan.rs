@@ -230,7 +230,7 @@ fn unit_step(r: Resolver<'_>, st: ScanState, stack: &mut [Frame]) -> Result<(Out
         return Ok((Out::Emit(Record::Unit(empty_unit(r))), ended(st)));
     }
     let (a, end) = collect(r.unit, root)?;
-    let info = unit_info(r, a)?;
+    let info = unit_info(r, a, root.has_children)?;
     let walk = walk_root(root, info);
     let s1 = enter_root(st, stack, end, walk, r.unit.header.is_type_unit())?;
     let owner = Owner {
@@ -273,10 +273,14 @@ fn ended(st: ScanState) -> ScanState {
     s
 }
 
-fn unit_flags(r: Resolver<'_>, a: Attrs) -> u32 {
+/// The `UnitInfo` flags. A unit is a skeleton (`UF_NEEDS_DWO`) if its header says so
+/// (DWARF 5), or if it names a `.dwo` file, is not a split unit and has no children: a
+/// GNU DWARF 4 split unit, read from its `.dwo` file, carries `DW_AT_GNU_dwo_name` like
+/// its skeleton, but has the unit's entries as children.
+fn unit_flags(r: Resolver<'_>, a: Attrs, children: bool) -> u32 {
     let h = r.unit.header;
     let mut f: u32 = 0;
-    if h.is_skeleton() || (a.has_dwo_name && !h.is_split()) {
+    if h.is_skeleton() || (a.has_dwo_name && !h.is_split() && !children) {
         f |= UF_NEEDS_DWO;
     }
     if a.has_stmt_list {
@@ -297,7 +301,7 @@ fn unit_flags(r: Resolver<'_>, a: Attrs) -> u32 {
     f
 }
 
-fn unit_info(r: Resolver<'_>, a: Attrs) -> Result<UnitInfo, Error> {
+fn unit_info(r: Resolver<'_>, a: Attrs, children: bool) -> Result<UnitInfo, Error> {
     let h = r.unit.header;
     let name = name_ref(r, a.has_name, a.name)?;
     let comp_dir = name_ref(r, a.has_comp_dir, a.comp_dir)?;
@@ -316,7 +320,7 @@ fn unit_info(r: Resolver<'_>, a: Attrs) -> Result<UnitInfo, Error> {
         name,
         comp_dir,
         dwo_name,
-        flags: unit_flags(r, a),
+        flags: unit_flags(r, a, children),
     })
 }
 

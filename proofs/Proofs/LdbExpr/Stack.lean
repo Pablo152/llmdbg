@@ -35,38 +35,6 @@ def frame (s : State) :=
 theorem stk_length (s : State) (h : s.len.val ≤ 64) : (stk s).length = s.len.val := by
   simp [stk, h]
 
-/-! ## List lemmas -/
-
-theorem take_set_push {α : Type} (l : List α) (n : Nat) (v : α) (h : n < l.length) :
-    ((l.set n v).take (n+1)).reverse = v :: (l.take n).reverse := by
-  rw [List.take_add_one]
-  simp [h, List.take_set_of_le]
-
-theorem take_pop {α : Type} (l : List α) (n : Nat) (h0 : 0 < n) (h : n ≤ l.length) :
-    (l.take n).reverse = l[n-1] :: (l.take (n-1)).reverse := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n-1, by omega⟩
-  rw [List.take_add_one]
-  simp [List.getElem?_eq_getElem (show m < l.length by omega)]
-
-theorem take_peek {α : Type} (l : List α) (n i : Nat) (hi : i < n) (h : n ≤ l.length) :
-    (l.take n).reverse[i]? = some l[n-1-i] := by
-  have h1 : i < ((l.take n).reverse).length := by simp; omega
-  rw [List.getElem?_eq_getElem h1, List.getElem_reverse, List.getElem_take]
-  simp [List.length_take, Nat.min_eq_left h]
-
-theorem take_poke {α : Type} (l : List α) (n i : Nat) (v : α) (hi : i < n) (h : n ≤ l.length) :
-    ((l.set (n-1-i) v).take n).reverse = (l.take n).reverse.set i v := by
-  apply List.ext_getElem (by simp)
-  intro j h1 h2
-  simp only [List.length_reverse, List.length_take, List.length_set] at h1
-  rw [List.getElem_reverse, List.getElem_take, List.getElem_set, List.getElem_set,
-    List.getElem_reverse, List.getElem_take]
-  simp only [List.length_take, List.length_set, Nat.min_eq_left h]
-  by_cases hj : i = j
-  · subst hj; simp
-  · have : n - 1 - i ≠ n - 1 - j := by omega
-    simp [hj, this]
-
 /-! ## Stack operations -/
 
 /-- **`push`**: `StackOverflow` iff the stack is full; otherwise `v` is the new top and

@@ -1,0 +1,38 @@
+# facture: F-2024-0612
+# date: 14/06/2024
+# echeance: 14/07/2024
+# devise: EUR
+# vendeur: Comptoir Durand & Fils
+# vendeur_adresse: 12 rue des Halles, 69002 Lyon
+# vendeur_siret: SIRET 512 345 678 00021 - TVA FR 41 512345678
+# client: Restaurant Le Petit Zinc
+# client_adresse: 4 place Sathonay, 69001 Lyon
+# client_tva: TVA FR 07 433210987
+ref;designation;qte;unite;pu_ht;tva
+FRM-104;Comté AOP 18 mois;3,250;kg;24,90;R
+FRM-117;Saint-Marcellin IGP;12;pc;2,35;R
+FRM-120;Beurre AOP Charentes-Poitou doux;5;kg;11,80;R
+FRM-131;Crème fraîche épaisse 35%;6;L;5,95;R
+EPI-201;Huile d'olive vierge extra Nyons 1L;6;bt;17,40;R
+EPI-206;Vinaigre de Banyuls 50cl;4;bt;6,20;R
+EPI-210;Fleur de sel de Guérande 250g;10;pc;3,10;R
+EPI-233;Moutarde de Dijon à l'ancienne 1kg;3;pc;7,45;R
+EPI-240;Lentilles vertes du Puy AOP 5kg;2;colis;21,50;R
+EPI-252;Farine T55 meunerie Forest 25kg;1;colis;23,80;R
+CHA-301;Rosette de Lyon pur porc;2,400;kg;19,60;R
+CHA-307;Terrine de campagne au poivre 1kg;4;pièce;14,90;R
+CHA-312;Jambon persillé maison;1,850;kg;23,40;R
+EPI-260;Sucre de canne roux 5kg;2;colis;9,90;R
+FRU-401;Échalotes de Bretagne;5;kg;4,20;R
+FRU-405;Ail rose de Lautrec;1;kg;9,80;R
+FRU-418;Citrons de Menton IGP;2;kg;8,90;R
+BOI-501;Côtes du Rhône rouge 2022 75cl;24;bt;7,90;N
+BOI-506;Beaujolais-Villages 2023 75cl;24;bt;8,40;N
+BOI-512;Eau minérale gazeuse 1L;60;bt;0,68;R
+BOI-520;Jus de pomme artisanal 1L;12;bt;3,25;R
+BOI-530;Sirop de cassis 70cl;2;bt;6,80;R
+NFO-610;Torchons lin écru lot de 3;4;pièce;15,90;N
+NFO-615;Moule à cannelés cuivre;6;pièce;12,50;N
+NFO-622;Film étirable 300m;2;rouleau;11,20;N
+NFO-630;Boîtes à emporter kraft (x50);4;carton;18,60;N
+LIV-900;Livraison zone 1;1;forfait;12,00;n

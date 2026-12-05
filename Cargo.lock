@@ -3,8 +3,31 @@
 version = 4
 
 [[package]]
+name = "ldb"
+version = "0.0.0"
+dependencies = [
+ "ldb-session",
+ "ldb-sys",
+ "ldb-x86",
+]
+
+[[package]]
 name = "ldb-bytes"
 version = "0.0.0"
+
+[[package]]
+name = "ldb-cexpr"
+version = "0.0.0"
+dependencies = [
+ "ldb-bytes",
+ "ldb-cxx",
+ "ldb-dwarf",
+ "ldb-elf",
+ "ldb-expr",
+ "ldb-fmt",
+ "ldb-scope",
+ "ldb-symbols",
+]
 
 [[package]]
 name = "ldb-cfi"
@@ -12,6 +35,24 @@ version = "0.0.0"
 dependencies = [
  "ldb-bytes",
  "ldb-elf",
+]
+
+[[package]]
+name = "ldb-cxx"
+version = "0.0.0"
+dependencies = [
+ "ldb-bytes",
+ "ldb-dwarf",
+ "ldb-elf",
+ "ldb-fmt",
+]
+
+[[package]]
+name = "ldb-disasm"
+version = "0.0.0"
+dependencies = [
+ "ldb-elf",
+ "ldb-x86",
 ]
 
 [[package]]
@@ -39,6 +80,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ldb-fmt"
+version = "0.0.0"
+dependencies = [
+ "ldb-bytes",
+ "ldb-cxx",
+ "ldb-dwarf",
+ "ldb-elf",
+]
+
+[[package]]
 name = "ldb-inflate"
 version = "0.0.0"
 dependencies = [
@@ -52,6 +103,45 @@ version = "0.0.0"
 dependencies = [
  "ldb-bytes",
  "ldb-elf",
+]
+
+[[package]]
+name = "ldb-probe"
+version = "0.0.0"
+
+[[package]]
+name = "ldb-scope"
+version = "0.0.0"
+dependencies = [
+ "ldb-bytes",
+ "ldb-dwarf",
+ "ldb-elf",
+ "ldb-expr",
+ "ldb-line",
+ "ldb-symbols",
+]
+
+[[package]]
+name = "ldb-session"
+version = "0.0.0"
+dependencies = [
+ "ldb-bytes",
+ "ldb-cexpr",
+ "ldb-cfi",
+ "ldb-disasm",
+ "ldb-dwarf",
+ "ldb-elf",
+ "ldb-expr",
+ "ldb-fmt",
+ "ldb-inflate",
+ "ldb-line",
+ "ldb-probe",
+ "ldb-scope",
+ "ldb-symbols",
+ "ldb-sys",
+ "ldb-target",
+ "ldb-unwind",
+ "ldb-x86",
 ]
 
 [[package]]
@@ -86,6 +176,13 @@ dependencies = [
  "ldb-elf",
  "ldb-expr",
  "ldb-x86",
+]
+
+[[package]]
+name = "ldb-viz"
+version = "0.0.0"
+dependencies = [
+ "ldb-sys",
 ]
 
 [[package]]

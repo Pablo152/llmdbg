@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmdbg live viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* One dark world on purpose: the viewer is a terminal-style debugger dashboard and the review text sits in the same room.
+   Layout idea: a 72ch reading column for the design text; the mockup and diagrams run wider in their own horizontal scrollers.
+   Memory-region colours follow the pwndbg convention people already know: code, stack, heap, data. */
+:root {
+  color-scheme: dark;
+  --bg: #10141b;
+  --panel: #161b24;
+  --panel-2: #1c2230;
+  --rule: #283042;
+  --ink: #d9dfe9;
+  --muted: #8d97a8;
+  --faint: #5f697b;
+  --accent: #e9a23b;
+  --accent-bg: rgba(233, 162, 59, 0.14);
+  --addr: #6cc7dc;
+  --code: #f08a72;
+  --stack: #e2c461;
+  --heap: #72b2ef;
+  --data: #c2a5fb;
+  --str: #94d38c;
+  --bad: #ff6f6f;
+  --bad-bg: rgba(255, 111, 111, 0.12);
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.55; }
+main.page { max-width: 1480px; margin: 0 auto; padding: 36px 20px 90px; display: flex; flex-direction: column; gap: 46px; }
+header.top { display: flex; flex-direction: column; gap: 10px; }
+.kicker { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 38px; }
+h2 { font-size: 25px; }
+h3 { font-size: 17px; font-family: var(--font-body); }
+p, ul, ol { margin: 0; max-width: 72ch; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 6px; }
+section.doc { display: flex; flex-direction: column; gap: 14px; }
+.lede { font-size: 18px; }
+a { color: var(--addr); }
+code { font-family: var(--font-mono); font-size: 13px; background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; }
+pre.block { margin: 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); padding: 14px 16px; overflow-x: auto; }
+pre.block code { background: none; border: 0; padding: 0; }
+.scroll { overflow-x: auto; }
+table.t { border-collapse: collapse; width: 100%; min-width: 640px; background: var(--panel); border: 1px solid var(--rule); font-size: 14px; }
+table.t th, table.t td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+table.t th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+table.t tr:last-child td { border-bottom: 0; }
+table.t td.id { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; color: var(--accent); }
+table.t td code { white-space: nowrap; }
+.note { background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent); padding: 12px 16px; max-width: 80ch; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+figcaption { font-size: 14px; color: var(--muted); max-width: 90ch; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- the mockup ---------- */
+.app { min-width: 1320px; border: 1px solid var(--rule); background: #0d1117; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--ink); }
+:where(.app button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.topbar { display: flex; align-items: center; gap: 18px; padding: 8px 14px; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.brand { font-family: var(--font-display); font-size: 15px; letter-spacing: 0.02em; }
+.brand b { color: var(--accent); }
+.topbar .meta { color: var(--muted); }
+.livedot { display: inline-flex; align-items: center; gap: 6px; color: var(--str); }
+.livedot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--str); box-shadow: 0 0 0 3px rgba(148, 211, 140, 0.18); }
+.topbar .ro { margin-left: auto; color: var(--muted); border: 1px solid var(--rule); padding: 1px 8px; border-radius: 10px; }
+.appbody { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: 760px; }
+.rail { border-right: 1px solid var(--rule); background: var(--panel); display: flex; flex-direction: column; }
+.rail h5, .pane h4, .dock h5 { margin: 0; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.rail h5 { padding: 12px 12px 6px; }
+.sess { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-left: 3px solid transparent; border-bottom: 1px solid var(--rule); width: 100%; }
+.sess:hover { background: var(--panel-2); }
+.sess[aria-current="true"] { border-left-color: var(--accent); background: var(--panel-2); }
+.sess .n { font-weight: 600; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sess .w { color: var(--muted); }
+.pill { display: inline-block; font-size: 10.5px; padding: 0 7px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.stopped { color: var(--accent); }
+.pill.running { color: var(--str); }
+.pill.fault { color: var(--bad); }
+.pill.ill { color: var(--faint); }
+.railfoot { margin-top: auto; padding: 10px 12px; color: var(--faint); border-top: 1px solid var(--rule); font-size: 11px; }
+.mainv { display: flex; flex-direction: column; min-width: 0; }
+.shead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 10px 14px 6px; }
+.shead .bin { font-size: 14px; font-weight: 600; }
+.shead .k { color: var(--muted); }
+.stopline { padding: 0 14px 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.stopline .ev { color: var(--accent); font-weight: 600; }
+.stopline .why.bad { color: var(--bad); }
+.hist { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--panel); flex-wrap: wrap; }
+.hist .lbl { color: var(--faint); margin-right: 4px; }
+.hist .run { color: var(--faint); padding: 0 4px 0 10px; border-left: 1px solid var(--rule); }
+.hist .run:first-of-type { border-left: 0; padding-left: 0; }
+.chip { border: 1px solid var(--rule); border-radius: 3px; padding: 1px 8px; color: var(--muted); }
+.chip:hover { color: var(--ink); border-color: var(--muted); }
+.chip[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.chip.livechip { margin-left: auto; }
+.banner { display: none; padding: 6px 14px; background: var(--accent-bg); color: var(--accent); border-bottom: 1px solid var(--rule); }
+.banner.on { display: block; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.3fr) minmax(0, 1fr); }
+.pane { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; display: flex; flex-direction: column; }
+.pane:nth-child(3n) { border-right: 0; }
+.pane h4 { padding: 8px 12px 4px; display: flex; justify-content: space-between; gap: 8px; }
+.pane h4 span { text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 400; }
+.pane .bd { padding: 2px 12px 10px; overflow-x: auto; }
+.row { display: flex; gap: 8px; white-space: pre; }
+.mut { color: var(--muted); }
+.fnt { color: var(--faint); }
+.ad { color: var(--addr); }
+.c-code { color: var(--code); }
+.c-stack { color: var(--stack); }
+.c-heap { color: var(--heap); }
+.c-data { color: var(--data); }
+.c-str { color: var(--str); }
+.c-bad { color: var(--bad); }
+.c-unk { color: var(--faint); font-style: italic; }
+.reg { display: grid; grid-template-columns: 58px 136px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.reg .nm { color: var(--muted); }
+.reg.chg .nm, .reg.chg .v { color: var(--accent); }
+.reg.chg { background: var(--accent-bg); }
+.regnote { margin-top: 6px; color: var(--muted); white-space: normal; }
+.dis { display: grid; grid-template-columns: 12px 112px 104px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.dis.cur { background: var(--accent-bg); }
+.dis.cur .mk { color: var(--accent); }
+.dis .by { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.dis .bp { color: var(--bad); }
+.op { color: var(--ink); }
+.op b { color: var(--data); font-weight: 400; }
+.cm { color: var(--faint); }
+.fault { margin: 4px 0 6px; padding: 6px 8px; border-left: 2px solid var(--bad); background: var(--bad-bg); color: var(--bad); white-space: normal; }
+.sys { margin: 4px 0 6px; padding: 6px 8px; border-left: 2px solid var(--accent); background: var(--accent-bg); color: var(--accent); white-space: normal; }
+.src { display: grid; grid-template-columns: 14px 30px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.src .ln { color: var(--faint); text-align: right; }
+.src.cur { background: var(--accent-bg); }
+.src.cur .mk, .src.cur .ln { color: var(--accent); }
+.stk { display: grid; grid-template-columns: 30px 40px 100px 116px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.stk .fr { color: var(--faint); }
+.stk.edge { border-top: 1px dashed var(--rule); }
+.stk .off { color: var(--faint); }
+.frm { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 2px 4px; border-left: 2px solid transparent; width: 100%; }
+.frm:hover { background: var(--panel-2); }
+.frm[aria-pressed="true"] { border-left-color: var(--accent); background: var(--panel-2); }
+.frm .id { color: var(--muted); }
+.frm .fn { color: var(--ink); font-weight: 600; }
+.frm .inl { color: var(--faint); }
+.badge { font-size: 10px; padding: 0 5px; border-radius: 2px; border: 1px solid var(--rule); color: var(--faint); margin-left: 6px; }
+.badge.h { color: var(--accent); border-color: var(--accent); }
+.thr { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 0 6px; }
+.var { white-space: pre-wrap; word-break: break-all; }
+.var .vn { color: var(--ink); font-weight: 600; }
+.vsec { color: var(--faint); margin-top: 6px; }
+.dock { display: flex; flex-direction: column; min-height: 250px; }
+.tabs { display: flex; gap: 2px; padding: 6px 14px 0; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.tab { padding: 5px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; color: var(--muted); }
+.tab[aria-selected="true"] { background: #0d1117; border-color: var(--rule); color: var(--ink); margin-bottom: -1px; }
+.tabbody { padding: 10px 14px 14px; max-height: 340px; overflow: auto; }
+.act { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+.act:last-child { border-bottom: 0; }
+.act .cmd { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.act .cmd .c { color: var(--accent); font-weight: 600; }
+.act .cmd .at { color: var(--faint); }
+.act pre { margin: 4px 0 0 0; padding: 6px 8px; background: var(--panel); border-left: 2px solid var(--rule); white-space: pre-wrap; word-break: break-word; font: inherit; color: var(--ink); }
+.act.err pre { border-left-color: var(--bad); }
+.act.note pre { border-left-color: var(--str); color: var(--str); }
+.act.cur { background: var(--accent-bg); }
+.tree { white-space: pre; }
+.tree .node { color: var(--ink); }
+.tree .stopn { color: var(--accent); cursor: pointer; }
+.tree .stopn:hover { text-decoration: underline; }
+.tree .cmds { color: var(--faint); }
+.tree .stopm { color: var(--accent); }
+.mini { color: var(--faint); }
+
+/* ---------- diagrams ---------- */
+figure .frame { background: var(--panel); border: 1px solid var(--rule); padding: 12px; overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 900px; height: auto; color: var(--ink); }
+svg text { font-family: var(--font-body); fill: currentColor; }
+svg .t { font-size: 13px; font-weight: 600; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .m { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+svg .box { fill: #0d1117; stroke: var(--rule); stroke-width: 1.2; }
+svg .boxa { fill: #0d1117; stroke: var(--accent); stroke-width: 1.4; }
+svg .inner { fill: var(--panel-2); stroke: var(--rule); stroke-width: 1; }
+svg .ar { stroke: currentColor; stroke-width: 1.3; fill: none; }
+svg .ara { stroke: var(--accent); stroke-width: 1.6; fill: none; }
+svg .ah { fill: currentColor; }
+svg .aha { fill: var(--accent); }
+svg .no { stroke: var(--bad); stroke-width: 1.4; fill: none; stroke-dasharray: 4 3; }
+svg .lbl { font-size: 11px; fill: var(--muted); }
+svg .lbla { font-size: 11px; fill: var(--accent); }
+svg .lblb { font-size: 11px; fill: var(--bad); }
+svg .lane { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 4; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main class="page">
+
+<header class="top">
+  <div class="kicker">llmdbg · design · decisions settled 5 December 2026 · milestone M2v</div>
+  <h1>llmdbg live viewer</h1>
+  <p class="lede">A browser view of every <code>ldb</code> debug session running on the machine, updated live, so a person can watch what the LLM is doing: where each program stopped, its registers, stack, code and source, and every command the agent ran with the exact text it got back. The browser only watches. It has no way to send a command, and a slow or stuck viewer cannot slow the debugger down.</p>
+</header>
+
+<section class="doc" id="view">
+  <h2>What you will see</h2>
+  <p>Click a session in the left rail, a stop in the history strip, a thread, or a frame. Each pane follows the selection the way pwndbg's context does, but nothing you click reaches the debugger: the page only re-renders data the daemon already published.</p>
+  <figure>
+    <div class="scroll">
+      <div class="app" id="app" aria-label="Mockup of the live viewer">
+        <div class="topbar">
+          <span class="brand"><b>llmdbg</b> live</span>
+          <span class="meta" id="tb-meta"></span>
+          <span class="livedot">connected</span>
+          <span class="ro">read-only · 127.0.0.1:47070</span>
+        </div>
+        <div class="appbody">
+          <aside class="rail">
+            <h5>sessions on this machine</h5>
+            <div id="rail"></div>
+            <div class="railfoot">hub scans session directories every second; closed sessions stay listed until the hub exits</div>
+          </aside>
+          <section class="mainv">
+            <div class="shead" id="shead"></div>
+            <div class="stopline" id="stopline"></div>
+            <div class="hist" id="hist"></div>
+            <div class="banner" id="banner"></div>
+            <div class="grid">
+              <div class="pane"><h4>registers <span id="h-regs"></span></h4><div class="bd" id="p-regs"></div></div>
+              <div class="pane"><h4>code <span id="h-dis"></span></h4><div class="bd" id="p-dis"></div></div>
+              <div class="pane"><h4>source <span id="h-src"></span></h4><div class="bd" id="p-src"></div></div>
+              <div class="pane"><h4>stack <span id="h-stk"></span></h4><div class="bd" id="p-stk"></div></div>
+              <div class="pane"><h4>backtrace <span id="h-bt"></span></h4><div class="bd" id="p-bt"></div></div>
+              <div class="pane"><h4>variables <span id="h-var"></span></h4><div class="bd" id="p-var"></div></div>
+            </div>
+            <div class="dock">
+              <div class="tabs" role="tablist" id="tabs"></div>
+              <div class="tabbody" id="tabbody" role="tabpanel"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <figcaption>Example data. The <code>inventory</code> and <code>deadlock</code> sessions were captured on this machine today by running the <code>docs/examples</code> programs under <code>ldb</code>: registers, stack words, frames, variables and the agent's commands are real. Two things are not built yet and are shown as they will look: instruction mnemonics (taken from <code>objdump</code> here, standing in for the planned disassembler) and the decoded fault operand. The <code>d8</code> session is illustrative, since split-DWARF support for <code>d8</code> is still in progress.</figcaption>
+  </figure>
+</section>
+
+<section class="doc" id="arch">
+  <h2>How it works</h2>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1040 400" role="img" aria-label="Data flows one way: each ldbd daemon publishes events on a read-only observe socket, one ldb-viz hub per user collects them and serves the browser over loopback HTTP with Server-Sent Events. Commands only ever come from the LLM through ldb.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="aha"/></marker>
+        </defs>
+        <!-- LLM side -->
+        <rect class="box" x="20" y="40" width="170" height="64" rx="3"/>
+        <text class="t" x="34" y="66">LLM agent</text>
+        <text class="s" x="34" y="85">Claude Code, any harness</text>
+        <rect class="box" x="20" y="150" width="170" height="64" rx="3"/>
+        <text class="t" x="34" y="176">ldb client</text>
+        <text class="s" x="34" y="195">one process per command</text>
+        <line class="ar" x1="105" y1="104" x2="105" y2="148" marker-end="url(#a1)"/>
+        <text class="lbl" x="113" y="131">runs</text>
+
+        <!-- daemons, stacked -->
+        <rect class="box" x="298" y="22" width="300" height="236" rx="3"/>
+        <rect class="box" x="290" y="30" width="300" height="236" rx="3"/>
+        <rect class="box" x="282" y="38" width="300" height="236" rx="3"/>
+        <text class="t" x="296" y="62">ldbd, one per session</text>
+        <rect class="inner" x="296" y="76" width="272" height="34"/>
+        <text class="s" x="308" y="97">command executor (existing)</text>
+        <rect class="inner" x="296" y="118" width="130" height="50"/>
+        <text class="s" x="308" y="139">target</text>
+        <text class="m" x="308" y="156">ptrace, all-stop</text>
+        <rect class="inner" x="438" y="118" width="130" height="50"/>
+        <text class="s" x="450" y="139">snapshot builder</text>
+        <text class="m" x="450" y="156">reads only</text>
+        <rect class="inner" x="296" y="176" width="272" height="44"/>
+        <text class="s" x="308" y="196">event bus</text>
+        <text class="m" x="308" y="212">ring of 4,096 events per session</text>
+        <text class="m" x="296" y="252">&lt;base&gt;/&lt;session&gt;/sock · observe.sock</text>
+
+        <!-- commands into daemon -->
+        <line class="ar" x1="190" y1="182" x2="294" y2="93" marker-end="url(#a1)"/>
+        <text class="lbl" x="196" y="232">sock: one</text>
+        <text class="lbl" x="196" y="246">command each</text>
+
+        <!-- inferior -->
+        <rect class="box" x="296" y="316" width="180" height="56" rx="3"/>
+        <text class="t" x="310" y="340">debugged program</text>
+        <text class="s" x="310" y="358">and its threads</text>
+        <line class="ar" x1="361" y1="276" x2="361" y2="314" marker-end="url(#a1)"/>
+        <text class="lbl" x="369" y="300">ptrace</text>
+
+        <!-- hub -->
+        <rect class="boxa" x="686" y="38" width="170" height="236" rx="3"/>
+        <text class="t" x="700" y="62">ldb-viz hub</text>
+        <text class="s" x="700" y="80">one per user</text>
+        <text class="m" x="700" y="108">· finds sessions</text>
+        <text class="m" x="700" y="126">· folds events</text>
+        <text class="m" x="700" y="144">  into state</text>
+        <text class="m" x="700" y="162">· keeps a snapshot</text>
+        <text class="m" x="700" y="180">  per stop</text>
+        <text class="m" x="700" y="198">· HTTP + SSE,</text>
+        <text class="m" x="700" y="216">  GET only</text>
+        <line class="ara" x1="600" y1="198" x2="684" y2="198" marker-end="url(#a2)"/>
+        <text class="lbla" x="604" y="188">observe.sock</text>
+        <text class="lbl" x="604" y="216">one way</text>
+
+        <!-- browser -->
+        <rect class="box" x="920" y="38" width="104" height="236" rx="3"/>
+        <text class="t" x="934" y="62">browser</text>
+        <text class="s" x="934" y="80">read-only</text>
+        <text class="m" x="934" y="108">this view</text>
+        <line class="ara" x1="856" y1="150" x2="918" y2="150" marker-end="url(#a2)"/>
+        <text class="lbla" x="862" y="140">SSE</text>
+        <text class="lbl" x="862" y="168">127.0.0.1</text>
+        <text class="lbl" x="862" y="182">+ token</text>
+
+        <!-- no path back -->
+        <path class="no" d="M920,300 C820,360 560,370 470,300"/>
+        <text class="lblb" x="586" y="372">no path back: the hub has no command channel,</text>
+        <text class="lblb" x="586" y="388">and the daemon never reads requests from observe.sock</text>
+      </svg>
+    </div>
+    <figcaption>Commands reach a daemon only from <code>ldb</code>, which only the LLM runs. Everything the viewer shows leaves each daemon on its own publish-only socket, is gathered by one hub per user, and reaches the browser over loopback.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1040 300" role="img" aria-label="Sequence for one command: the LLM gets its answer first; the snapshot for the viewer is built afterwards, only when a viewer is connected, and is abandoned if the next command arrives.">
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="aha"/></marker>
+        </defs>
+        <text class="t" x="60" y="26" text-anchor="middle">ldb (LLM)</text>
+        <text class="t" x="330" y="26" text-anchor="middle">ldbd</text>
+        <text class="t" x="640" y="26" text-anchor="middle">hub</text>
+        <text class="t" x="930" y="26" text-anchor="middle">browser</text>
+        <line class="lane" x1="60" y1="36" x2="60" y2="290"/>
+        <line class="lane" x1="330" y1="36" x2="330" y2="290"/>
+        <line class="lane" x1="640" y1="36" x2="640" y2="290"/>
+        <line class="lane" x1="930" y1="36" x2="930" y2="290"/>
+
+        <line class="ar" x1="60" y1="56" x2="326" y2="56" marker-end="url(#a3)"/>
+        <text class="m" x="72" y="50">ldb continue</text>
+        <line class="ara" x1="330" y1="74" x2="636" y2="74" marker-end="url(#a4)"/>
+        <text class="m" x="342" y="68">command.start</text>
+        <text class="s" x="342" y="100">program runs until stop e3</text>
+        <line class="ara" x1="330" y1="120" x2="636" y2="120" marker-end="url(#a4)"/>
+        <text class="m" x="342" y="114">stop e3</text>
+        <line class="ar" x1="326" y1="146" x2="62" y2="146" marker-end="url(#a3)"/>
+        <text class="m" x="72" y="140">answer: the LLM is unblocked</text>
+        <line class="ara" x1="330" y1="166" x2="636" y2="166" marker-end="url(#a4)"/>
+        <text class="m" x="342" y="160">command.end (same text)</text>
+        <rect class="inner" x="314" y="180" width="32" height="44"/>
+        <text class="s" x="356" y="198">snapshot built after the answer,</text>
+        <text class="s" x="356" y="214">only if a viewer is connected (≤ 20 ms)</text>
+        <line class="ara" x1="330" y1="240" x2="636" y2="240" marker-end="url(#a4)"/>
+        <text class="m" x="342" y="234">snapshot e3</text>
+        <line class="ara" x1="640" y1="252" x2="926" y2="252" marker-end="url(#a4)"/>
+        <text class="m" x="652" y="246">SSE: the same events</text>
+        <text class="s" x="652" y="276">the browser re-renders; nothing is sent back</text>
+      </svg>
+    </div>
+    <figcaption>The agent's answer never waits for the viewer. If the agent's next command arrives while a snapshot is being built, the snapshot is dropped and the viewer shows the next one.</figcaption>
+  </figure>
+</section>
+
+<section class="doc" id="rules">
+  <h2>Guarantees</h2>
+  <ul>
+    <li><strong>Watch only.</strong> The hub serves <code>GET</code> routes only and opens no command socket. The daemon's <code>observe.sock</code> has no command parser: after one subscription line it ignores the client except to notice it has gone.</li>
+    <li><strong>No effect on the target.</strong> Snapshots read registers and memory of a program that is already stopped. They never set breakpoints, resume, or write. A test compares the target's state before and after a snapshot.</li>
+    <li><strong>No effect on the agent's speed.</strong> Publishing an event is an append to an in-memory ring. Each viewer gets its own bounded queue (1,000 events or 4 MB); a viewer that falls behind is dropped and resynchronises from a fresh snapshot. A test runs a viewer that never reads and checks command latency is unchanged.</li>
+    <li><strong>Nothing computed for nobody.</strong> With no viewer connected, the daemon builds no snapshots.</li>
+    <li><strong>Local by default.</strong> The hub listens on 127.0.0.1 only, checks the <code>Host</code> header against DNS rebinding, and requires a random 128-bit token from the URL that <code>ldb viz</code> prints. Snapshots contain process memory, which can hold secrets. The page loads nothing from the network.</li>
+  </ul>
+</section>
+
+<section class="doc" id="protocol">
+  <h2>The protocol</h2>
+  <h3>Envelope</h3>
+  <p>Every message on both hops is one JSON object per line. <code>seq</code> counts up per daemon and never repeats within one daemon's life; <code>daemon</code> changes when a session's daemon is restarted, so a viewer can tell two lives of a session apart.</p>
+<pre class="block"><code>{"v":1, "session":"inventory", "daemon":"1528", "seq":118, "ts":1764932691.402,
+ "type":"stop", "data":{...}}</code></pre>
+
+  <h3>Events</h3>
+  <div class="scroll">
+  <table class="t">
+    <thead><tr><th>type</th><th>sent when</th><th>data</th></tr></thead>
+    <tbody>
+      <tr><td class="id">hello</td><td>an observer subscribes</td><td>protocol version, binary, build ID, oldest and newest <code>seq</code> still held</td></tr>
+      <tr><td class="id">state</td><td>anything about the session changes</td><td>not started / running / stopped / exited, pid, thread count, current stop, the command in progress, its deadline</td></tr>
+      <tr><td class="id">run</td><td>a launch, attach, restart or exit</td><td>run number, pid, how it started, exit code or signal</td></tr>
+      <tr><td class="id">command.start</td><td>the daemon accepts a command</td><td>command id, client, argv, budget</td></tr>
+      <tr><td class="id">command.end</td><td>the answer has been sent</td><td>command id, exit code, the exact text the client received, estimated tokens, whether it was cut, handles created, duration</td></tr>
+      <tr><td class="id">stop</td><td>the program stops</td><td>event id (<code>e3</code>), reason, thread, pc and symbol, signal details, breakpoint id</td></tr>
+      <tr><td class="id">snapshot</td><td>after a stop's answer, if a viewer is connected</td><td>the view model below</td></tr>
+      <tr><td class="id">heartbeat</td><td>every second while running</td><td>elapsed time, deadline, the program's CPU time</td></tr>
+      <tr><td class="id">breakpoints</td><td>after any change</td><td>the whole table, with hit counts</td></tr>
+      <tr><td class="id">modules</td><td>a module loads or unloads</td><td>name, address range, load bias, kind of debug info</td></tr>
+      <tr><td class="id">output</td><td>the program writes</td><td>lines, rate-limited</td></tr>
+      <tr><td class="id">note</td><td><code>ldb note</code></td><td>journal entry number and text</td></tr>
+      <tr><td class="id">resync</td><td>an observer asked for events the ring no longer holds</td><td>newest <code>seq</code>; a <code>state</code> and a <code>snapshot</code> follow</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Snapshot: the view model</h3>
+  <p>A snapshot is what the panes above render. It is bounded so that building and sending it stays cheap: every thread with its pc; up to 64 frames for the thread that stopped and 8 for the others; registers for every frame of the stopping thread, with unknown ones marked; 32 stack words with what they point to; 24 instructions around the pc; 15 source lines; arguments and locals of the selected frame rendered by <code>ldb-fmt</code> under a 2 KB budget each. Real values from stop <code>e1</code> of the <code>inventory</code> session, shortened:</p>
+<pre class="block"><code>{"event":"e1", "run":1, "thread":"t1",
+ "threads":[{"id":"t1", "tid":1547, "name":"inventory", "pc":"0x401420", "where":"total (inventory.c:63)"}],
+ "frames":{"t1":[
+   {"id":"f0", "pc":"0x401420", "fn":"total", "args":"n=4, items=0x403080", "file":"inventory.c", "line":63, "unwind":"context"},
+   {"id":"f1", "pc":"0x40120c", "fn":"report", "inlined":true, "line":68, "unwind":"eh_frame"},
+   {"id":"f2", "pc":"0x40120c", "fn":"main", "line":86, "unwind":"eh_frame"}]},
+ "regs":{"t1.f0":[["rax","0xdddddddddddddddd",{"note":"not canonical"}],
+                  ["rcx","0x403090",{"region":"data","sym":"recent+0x10","deref":"0x404370"}], ...],
+         "t1.f2":[["rax",null], ["rbx","0x404370",{"region":"heap"}], ...]},
+ "changed":null,
+ "fault":{"insn":"0x401420", "access":"read", "operand":"[rax+0x18]", "address":"0xddddddddddddddf5", "canonical":false},
+ "stack":{"sp":"0x7fffffffd9b8", "words":[["0x7fffffffd9b8","0x40120c",{"region":"code","sym":"main+0x16c","ret":"f0"}], ...]},
+ "code":{"pc":"0x401420", "insns":[{"addr":"0x401420", "bytes":"035018", "len":3, "flow":"seq", "text":"add edx, dword ptr [rax+0x18]"}, ...]},
+ "source":{"file":"/work/inventory.c", "first":59, "line":63, "lines":[...]},
+ "vars":{"t1.f0":{"args":[["n","4"], ["items","(struct item * const*) 0x403080"]],
+                  "locals":[["it","(struct item *) 0xdddddddddddddddd"], ["i","2"], ["sum","-572661301"]]}}}</code></pre>
+
+  <h3>The two hops</h3>
+  <ul>
+    <li><strong>Daemon to hub.</strong> <code>observe.sock</code> sits next to the existing command socket in the session directory, which is mode 0700. The hub connects and sends one line, <code>{"v":1,"since":118}</code>. The daemon replays what it still holds after that <code>seq</code>, or sends <code>resync</code>, then streams.</li>
+    <li><strong>Hub to browser.</strong> <code>GET /</code> serves the page, which is embedded in the hub binary. <code>GET /api/v1/sessions</code>, <code>/sessions/{id}/state</code> and <code>/sessions/{id}/snapshots/{event}</code> give current state and history. <code>GET /api/v1/stream</code> is one Server-Sent Events stream for all sessions; its event ids are the hub's own sequence, so a reconnecting browser resumes with <code>Last-Event-ID</code> or receives a resync. Any other method gets 405.</li>
+    <li><strong>Finding sessions.</strong> The hub looks for <code>*/observe.sock</code> under the same base directory <code>ldb</code> uses (<code>$LDB_DIR</code>, else <code>$XDG_RUNTIME_DIR/llmdbg</code>, else <code>/tmp/llmdbg-&lt;uid&gt;</code>) once a second. A session whose daemon exits stays visible as closed.</li>
+    <li><strong>History.</strong> The hub keeps, per session, the last 50 snapshots and the last 2,000 commands, which is what the history strip and the activity tab show. With decision V5 the daemon also appends events to <code>events.jsonl</code> in the session directory, so a viewer opened later can replay a finished session.</li>
+  </ul>
+</section>
+
+<section class="doc" id="trees">
+  <h2>Trees of execution</h2>
+  <p>The bottom of the view has two trees, both built by the hub from the event stream.</p>
+  <ul>
+    <li><strong>Execution tree:</strong> session, then each run of the program (a launch, attach or restart), then each stop in that run, with the commands the agent issued while stopped hanging off the stop. Clicking a stop shows its snapshot. When record and replay arrive (milestone M4), a run gains branches at checkpoints and positions for time queries, and the same tree carries them.</li>
+    <li><strong>Explored paths:</strong> every stop's backtrace merged into one tree from the outermost frame inwards. It shows which code the agent has actually looked at, and how often. When experiments arrive (milestone M3), probe hits feed the same tree with hit counts, so the tree becomes a sampled call tree of the program.</li>
+  </ul>
+  <p>The agent never sees either tree. They exist so a person can tell at a glance whether the agent is converging on a cause or circling.</p>
+</section>
+
+<section class="doc" id="plan">
+  <h2>What gets built</h2>
+  <div class="scroll">
+  <table class="t">
+    <thead><tr><th>Piece</th><th>Where</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td class="id">event bus</td><td><code>shell/ldb-session</code>, new <code>observe</code> module</td><td>Events emitted at command start and end, run changes, stops, breakpoint and module changes, notes and output; the ring; <code>observe.sock</code> with per-viewer queues.</td></tr>
+      <tr><td class="id">snapshot builder</td><td>same module</td><td>Reuses the code behind <code>bt</code>, <code>regs</code>, <code>mem</code>, <code>disas</code>, <code>frame</code> and <code>locals</code>, producing data instead of text. Adds pointer annotation (module, symbol, region, one dereference) and register diffs between stops of the same run.</td></tr>
+      <tr><td class="id">fault operand</td><td>snapshot builder, using <code>ldb-x86</code></td><td>For a memory fault, the faulting instruction's memory operand and computed address. <code>ldb-x86</code> already decodes base, index, scale and displacement. The same data should go into <code>ldb</code>'s own crash report.</td></tr>
+      <tr><td class="id">syscall line</td><td>snapshot builder</td><td>For a thread stopped in a system call, its name and arguments from <code>orig_rax</code> and the argument registers, for the calls that matter for hangs (futex, read, write, poll, nanosleep, wait).</td></tr>
+      <tr><td class="id">hub</td><td>new <code>shell/ldb-viz</code></td><td>Session discovery, folding into state, history, an HTTP/1.1 server with Server-Sent Events written on the standard library (decision D1: no external crates), token and <code>Host</code> checks.</td></tr>
+      <tr><td class="id">page</td><td><code>shell/ldb-viz/ui/index.html</code>, embedded</td><td>One file of HTML, CSS and plain JavaScript, no build step, no network requests.</td></tr>
+      <tr><td class="id">command</td><td><code>ldb viz</code></td><td>Starts the hub if it is not running and prints its URL with the token.</td></tr>
+      <tr><td class="id">mnemonics</td><td>planned disassembler in the core</td><td>Until it exists, the code pane shows bytes, length and control-flow class, as <code>ldb disas</code> does today.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Tests: protocol golden files; a viewer that never reads, with the agent's command latency measured with and without it; the read-only guarantees (bytes written to <code>observe.sock</code> are ignored; every non-GET route returns 405; a missing token or a foreign <code>Host</code> gets 403); <code>Last-Event-ID</code> resume and resync after overflow; target state unchanged by snapshots; a recorded event stream that the page renders in a fixture mode for checking by eye.</p>
+</section>
+
+<section class="doc" id="decisions">
+  <h2>Decisions</h2>
+  <p>Settled on 5 December 2026. The viewer is milestone M2v in the PRD (section 5.8, F-80 to F-89).</p>
+  <div class="scroll">
+  <table class="t">
+    <thead><tr><th>ID</th><th>Decision</th><th>Outcome</th><th>The alternative, for the record</th></tr></thead>
+    <tbody>
+      <tr><td class="id">V1</td><td>Browser transport</td><td>Server-Sent Events: one-way, reconnects by itself, simple to write on the standard library.</td><td>WebSocket: two-way, which this design does not need, and more code without a crate.</td></tr>
+      <tr><td class="id">V2</td><td>May the viewer ask for more (expand memory, another frame's locals)?</td><td>No. It shows only what the daemon published at each stop.</td><td>On-demand reads would race with the agent's commands for the stopped target, and would make the viewer more than a watcher.</td></tr>
+      <tr><td class="id">V3</td><td>Show the exact text the agent received</td><td>Yes, in the activity tab, already bounded by the agent's token budget.</td><td>Show only a summary per command.</td></tr>
+      <tr><td class="id">V4</td><td>Viewing from another machine</td><td>Not built in. Forward the port over SSH.</td><td>A hub that listens on the network needs TLS and real authentication.</td></tr>
+      <tr><td class="id">V5</td><td>Keep a session's history after its daemon exits</td><td>Yes: the daemon appends events to <code>events.jsonl</code>, capped at 64 MB per session.</td><td>History only lives as long as the hub.</td></tr>
+      <tr><td class="id">V6</td><td>Assembly syntax in the code pane</td><td>Intel, as in the mockup.</td><td>AT&amp;T, or a toggle.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note"><p><strong>Found while building the mockup.</strong> At stop <code>e2</code> the stop report names the frame <code>restock (inventory.c:49)</code>, but <code>ldb regs</code> at the same pc names it <code>hash [inlined in main] (inventory.c:21)</code>. The two commands choose the innermost inlined function differently. The viewer has to pick one rule; it should be the same rule <code>ldb</code> uses everywhere, and that needs fixing in <code>ldb</code> first.</p></div>
+</section>
+
+</main>
+
+<script type="text/plain" id="feed-inventory">
+$ ldb open ./inventory
+opened /work/inventory (executable, DWARF: 1 units, 32 functions+types, 7 inlined calls; indexed in 1 ms (1 threads)); not started
+next: ldb break <function|file:line> | ldb run [--deadline S]
+[not started | inventory]
+$ ldb run
+e1 SIGSEGV (general protection fault (non-canonical address or privileged instruction; fault address not reported)) in t1 at 0x401420 total (inventory.c:63)
+f0 0x401420 total(n=4, items=0x403080) (inventory.c:63)
+f1 0x40120c report(title=0x4005bf "recent total") [inlined] (inventory.c:68)
+f2 0x40120c main() (inventory.c:86)
+note: loaded at 0.02s: libc.so.6
+program output: 1 new line (last 1 below; all: ldb output)
+| nuts: 300
+next: ldb bt | ldb frame f0 | ldb regs | ldb continue (delivers SIGSEGV; --signal none to discard)
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb bt --args
+bt t1 at e1: 6 frames (5 physical, 1 inlined), 3 below main hidden (--full shows them); ids e1.fN
+f0 0x401420 total(n=4, items=0x403080) (inventory.c:63)
+f1 0x40120c report(title=0x4005bf "recent total") [inlined] (inventory.c:68)
+f2 0x40120c main() (inventory.c:86)
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb locals
+locals of e1.f0 total (inventory.c:63): 3
+it = (struct item *) 0xdddddddddddddddd
+i = 2
+sum = -572661301
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb print items[2]
+error: no variable "items[2]" in e1.f0 (total) nor a global of that name; expressions are not supported yet, only names
+fix: ldb locals --frame e1.f0 | ldb args --frame e1.f0
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+(exit code 1)
+$ ldb print recent
+recent = {0x4047e0, 0x404340, 0x404370, 0x4043a0}
+location memory 0x403080 (inventory)
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb mem 0x404370 40
+mem 0x404370 40 bytes ([heap]+0x370 rw-)
+0x404370: 04 04 00 00 00 00 00 00  0e a2 bd 3d 91 13 15 f7  ...........=....
+0x404380: dd dd dd dd dd dd dd dd  dd dd dd dd dd dd dd dd  ................
+0x404390: dd dd dd dd dd dd dd dd                           ........
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb print initial
+initial = {{name = 0x4005d4 "anchors", count = 40}, {name = 0x4005dc "brackets", count = 64}, {name = 0x4005e5 "cables", count = 12}, {name = 0x4005ec "dowels", count = 500}, {name = 0x4005f3 "eyebolts", count = 30}, {name = 0x4005fc "fuses", count = 90}, {name = 0x400602 "gaskets", count = 25}, {name = 0x40060a "hinges", count = 48}, {name = 0x400611 "insulators", count = 7}, {name = 0x40061c "jacks", count = 3}, {name = 0x400622 "keys", count = 16}, {name = 0x400627 "latches", count = 22}, {name = 0x40062f "magnets", count = 60}, {name = 0x4005b0 "nuts", count = 300}, {name = 0x400637 "o-rings", count = 150}, {name = 0x40063f "pins", count = 900}, ...+4#v1}
+location memory 0x400660 (inventory)
+values: `...+N#vK` (N more), `{...#vK}` (deeper), `...cut#vK` (cut by the budget): ldb more vK
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb more v1
+v1 = {..., {name = 0x400644 "rivets", count = 1200}, {name = 0x40064b "springs", count = 80}, {name = 0x4005f6 "bolts", count = 120}, {name = 0x400653 "washers", count = 75}}
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb note crash: total() walks recent[2], the old "bolts" item freed (poisoned 0xdd) by restock(); recent[] keeps dangling pointers
+noted as journal entry #14
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb break restock
+b1 restock at 0x40113d restock [inlined in main] (inventory.c:49) [inlined copy] hits 0
+[stopped e1 SIGSEGV in t1 | 1 thread | pid 1547 | inventory]
+$ ldb run --restart
+e2 breakpoint b1 (hit 1) in t2 at 0x40113d restock [inlined in main] (inventory.c:49)
+f0 0x40113d restock(name=0x4005f6 "bolts", count=200) [inlined] (inventory.c:49)
+f1 0x40113d main() (inventory.c:85)
+note: loaded at 0.00s: libc.so.6
+program output: 1 new line (last 1 below; all: ldb output)
+| nuts: 300
+[stopped e2 breakpoint b1 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb args
+arguments of e2.f0 restock (inventory.c:49): 2
+name = (const char *) 0x4005f6 "bolts"
+count = 200
+[stopped e2 breakpoint b1 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb print recent
+recent = {0x404310, 0x404340, 0x404370, 0x4043a0}
+location memory 0x403080 (inventory)
+[stopped e2 breakpoint b1 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb break free
+b2 free at 0x7ffff7ea97c0 free (libc.so.6) hits 0
+[stopped e2 breakpoint b1 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb continue
+e3 breakpoint b2 (hit 1) in t2 at 0x7ffff7ea97c0 free (libc.so.6)
+f0 0x7ffff7ea97c0 free (libc.so.6)
+f1 0x4011f7 restock(name=0x4005f6 "bolts", count=200) [inlined] (inventory.c:56)
+f2 0x4011f7 main() (inventory.c:85)
+[stopped e3 breakpoint b2 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb regs
+regs e3.f0 (t2 at 0x7ffff7ea97c0 free (libc.so.6)): all registers known
+rax 0x404398  rbx 0x404370  rcx 0x404398  rdx 0x404397
+rsi 0x4005f6  rdi 0x404370  rbp 0x4030a8  rsp 0x7fffffffd9b8
+r8 0x7ffff7f9fac0  r9 0x30  r10 0x0  r11 0x7ffff7ea97c0
+r12 0x7fffffffdb08  r13 0x1  r14 0x7ffff7ffd000  r15 0x402e00
+rip 0x7ffff7ea97c0  eflags 0x206 [PF IF]  fs_base 0x7ffff7da8740  gs_base 0x0
+orig_rax 0xffffffffffffffff
+cs 0x33  ss 0x2b  ds 0x0  es 0x0  fs 0x0  gs 0x0
+[stopped e3 breakpoint b2 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb mem $rdi 16
+mem 0x404370 16 bytes ([heap]+0x370 rw-)
+0x404370: dd dd dd dd dd dd dd dd  dd dd dd dd dd dd dd dd  ................
+[stopped e3 breakpoint b2 in t2 | 1 thread | pid 1654 | inventory]
+$ ldb note confirmed: restock() frees the old item (rdi == recent[2]) without removing it from recent[]; fix: drop it from recent[] in restock()
+noted as journal entry #26
+[stopped e3 breakpoint b2 in t2 | 1 thread | pid 1654 | inventory]
+</script>
+<script type="text/plain" id="feed-deadlock">
+$ ldb open ./deadlock
+opened /work/deadlock (executable, DWARF: 1 units, 35 functions+types, 0 inlined calls; indexed in 1 ms (1 threads)); not started
+next: ldb break <function|file:line> | ldb run [--deadline S]
+[not started | deadlock]
+$ ldb run --deadline 2
+e1 deadline passed after 2.0s; all 3 threads stopped
+t1 0x7ffff7ea1332 __syscall_cancel_arch+0x32 (libc.so.6) < ... < f3 main (deadlock.c:37)
+t2 0x7ffff7e95aae __lll_lock_wait+0x2e (libc.so.6) < ... < f2 transfer (deadlock.c:14)
+t3 0x7ffff7e95aae __lll_lock_wait+0x2e (libc.so.6) < ... < f2 auditor (deadlock.c:26)
+note: loaded at 0.01s: libc.so.6
+next: ldb bt --thread tN | ldb continue --deadline S | ldb threads
+[stopped e1 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb bt --thread t2
+bt t2 at e1: 5 frames; ids e1.t2.fN
+t2.f0 0x7ffff7e95aae __lll_lock_wait (libc.so.6)
+t2.f1 0x7ffff7e9c474 pthread_mutex_lock (libc.so.6)
+t2.f2 0x4011c0 transfer(arg=0x0) (deadlock.c:14)
+t2.f3 0x7ffff7e98c42 start_thread (libc.so.6)
+t2.f4 0x7ffff7f1e19c __GI___clone3 (libc.so.6)
+[stopped e1 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb bt --thread t3
+bt t3 at e1: 5 frames; ids e1.t3.fN
+t3.f0 0x7ffff7e95aae __lll_lock_wait (libc.so.6)
+t3.f1 0x7ffff7e9c474 pthread_mutex_lock (libc.so.6)
+t3.f2 0x401223 auditor(arg=0x0) (deadlock.c:26)
+t3.f3 0x7ffff7e98c42 start_thread (libc.so.6)
+t3.f4 0x7ffff7f1e19c __GI___clone3 (libc.so.6)
+[stopped e1 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb frame t2.f2
+frame e1.t2.f2: 0x4011c0 transfer (deadlock.c:14)
+module /work/deadlock (load bias 0x0, link address 0x4011c0)
+source /work/deadlock.c:14
+unwind eh_frame cfa 0x7ffff7da6e60 sp 0x7ffff7da6e40
+returns to 0x7ffff7e98c42
+    11 |     (void)arg;
+    12 |     pthread_mutex_lock(&accounts);
+    13 |     usleep(10000);
+>   14 |     pthread_mutex_lock(&audit);
+    15 |     balance -= 10;
+    16 |     entries++;
+    17 |     pthread_mutex_unlock(&audit);
+var arg = (void *) 0x0
+[stopped e1 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb frame t3.f2
+frame e1.t3.f2: 0x401223 auditor (deadlock.c:26)
+module /work/deadlock (load bias 0x0, link address 0x401223)
+source /work/deadlock.c:26
+unwind eh_frame cfa 0x7ffff75a5e60 sp 0x7ffff75a5e40
+returns to 0x7ffff7e98c42
+    23 |     (void)arg;
+    24 |     pthread_mutex_lock(&audit);
+    25 |     usleep(10000);
+>   26 |     pthread_mutex_lock(&accounts);
+    27 |     printf("balance %d after %d entries\n", balance, entries);
+    28 |     pthread_mutex_unlock(&accounts);
+    29 |     pthread_mutex_unlock(&audit);
+var arg = (void *) 0x0
+[stopped e1 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb continue --deadline 1
+e2 deadline passed after 1.0s; all 3 threads stopped
+t1 0x7ffff7ea1332 __syscall_cancel_arch+0x32 (libc.so.6) < ... < f3 main (deadlock.c:37)
+t2 0x7ffff7e95aae __lll_lock_wait+0x2e (libc.so.6) < ... < f2 transfer (deadlock.c:14)
+t3 0x7ffff7e95aae __lll_lock_wait+0x2e (libc.so.6) < ... < f2 auditor (deadlock.c:26)
+next: ldb bt --thread tN | ldb continue --deadline S | ldb threads
+[stopped e2 deadline | 3 threads | pid 1709 | deadlock]
+$ ldb note deadlock: transfer() holds accounts and wants audit; auditor() holds audit and wants accounts (lock order inversion)
+noted as journal entry #12
+[stopped e2 deadline | 3 threads | pid 1709 | deadlock]
+</script>
+
+
+<script>
+/* ---------------- example data (captured with ldb; see the figure caption) ---------------- */
+const CS = ["rbx","rbp","r12","r13","r14","r15"];
+function unwound(base, rip, ripNote, rsp, rspNote) {
+  return base.map(([n, v, a, c]) => {
+    if (n === "rip") return [n, rip, ripNote, "code"];
+    if (n === "rsp") return [n, rsp, rspNote, "stack"];
+    if (CS.includes(n) || n === "fs_base") return [n, v, a, c];
+    return [n, null, "", ""];
+  });
+}
+const R_inv1 = [
+  ["rax","0xdddddddddddddddd","not canonical","bad"],
+  ["rbx","0x404370","[heap] ◂ 0x404","heap"],
+  ["rcx","0x403090","recent+0x10 ◂ 0x404370","data"],
+  ["rdx","0xdddde1cb","",""],
+  ["rsi","0x4030a0","table","data"],
+  ["rdi","0x4","",""],
+  ["rbp","0x4030a8","table+0x8","data"],
+  ["rsp","0x7fffffffd9b8","[stack] ◂ 0x40120c","stack"],
+  ["r8","0x404810","[heap]","heap"],
+  ["r9","0x30","",""],
+  ["r10","0x31","",""],
+  ["r11","0x7ffff7f9fac8","libc.so.6+0x1f4ac8","data"],
+  ["r12","0x7fffffffdb08","[stack]","stack"],
+  ["r13","0x1","",""],
+  ["r14","0x7ffff7ffd000","ld-linux-x86-64.so.2+0x3c000","data"],
+  ["r15","0x402e00","__do_global_dtors_aux_fini_array_entry","data"],
+  ["rip","0x401420","total+0x30","code"],
+  ["eflags","0x10286","PF SF IF",""],
+  ["fs_base","0x7ffff7da8740","",""]
+];
+const R_inv2 = [
+  ["rax","0xa","",""], ["rbx","0x404280","[heap]","heap"], ["rcx","0x0","",""], ["rdx","0x0","",""],
+  ["rsi","0x4043d0","[heap]","heap"], ["rdi","0x7fffffffd7e0","[stack]","stack"], ["rbp","0x4007a0","inventory (r--)","data"],
+  ["rsp","0x7fffffffd9c0","[stack] ◂ 0x0","stack"], ["r8","0x0","",""], ["r9","0x0","",""], ["r10","0x0","",""], ["r11","0x246","",""],
+  ["r12","0x7fffffffdb08","[stack]","stack"], ["r13","0x1","",""], ["r14","0x7ffff7ffd000","ld-linux-x86-64.so.2+0x3c000","data"],
+  ["r15","0x402e00","__do_global_dtors_aux_fini_array_entry","data"], ["rip","0x40113d","main+0x9d","code"],
+  ["eflags","0x246","PF ZF IF",""], ["fs_base","0x7ffff7da8740","",""]
+];
+const R_inv3 = [
+  ["rax","0x404398","[heap]","heap"], ["rbx","0x404370","[heap] ◂ 0xdddddddddddddddd","heap"], ["rcx","0x404398","[heap]","heap"],
+  ["rdx","0x404397","[heap]","heap"], ["rsi","0x4005f6","\"bolts\"","str"], ["rdi","0x404370","[heap] ◂ 0xdddddddddddddddd","heap"],
+  ["rbp","0x4030a8","table+0x8","data"], ["rsp","0x7fffffffd9b8","[stack] ◂ 0x4011f7","stack"], ["r8","0x7ffff7f9fac0","libc.so.6+0x1f4ac0","data"],
+  ["r9","0x30","",""], ["r10","0x0","",""], ["r11","0x7ffff7ea97c0","free","code"], ["r12","0x7fffffffdb08","[stack]","stack"],
+  ["r13","0x1","",""], ["r14","0x7ffff7ffd000","ld-linux-x86-64.so.2+0x3c000","data"], ["r15","0x402e00","__do_global_dtors_aux_fini_array_entry","data"],
+  ["rip","0x7ffff7ea97c0","free","code"], ["eflags","0x206","PF IF",""], ["fs_base","0x7ffff7da8740","",""]
+];
+const R_dl_t2 = [
+  ["rax","0xfffffffffffffe00","-512 (-ERESTARTSYS)",""], ["rbx","0x7ffff7da7ce4","t2 thread area","data"], ["rcx","0x7ffff7e95aae","__lll_lock_wait+0x2e","code"],
+  ["rdx","0x2","",""], ["rsi","0x80","",""], ["rdi","0x4030a0","audit","data"], ["rbp","0x7ffff7da6e30","[t2 stack]","stack"],
+  ["rsp","0x7ffff7da6e18","[t2 stack] ◂ 0x7ffff7e9c474","stack"], ["r8","0x0","",""], ["r9","0x0","",""], ["r10","0x0","",""], ["r11","0x282","",""],
+  ["r12","0x20","",""], ["r13","0x7fffffffd7d0","[stack]","stack"], ["r14","0x0","",""], ["r15","0x7fffffffd8d7","[stack]","stack"],
+  ["rip","0x7ffff7e95aae","__lll_lock_wait+0x2e","code"], ["eflags","0x282","SF IF",""], ["orig_rax","0xca","futex",""], ["fs_base","0x7ffff7da76c0","",""]
+];
+const R_dl_t3 = R_dl_t2.map(([n, v, a, c]) => {
+  const m = { rbx:["0x7ffff75a6ce4","t3 thread area"], rdi:["0x403060","accounts"], rbp:["0x7ffff75a5e30","[t3 stack]"],
+              rsp:["0x7ffff75a5e18","[t3 stack] ◂ 0x7ffff7e9c474"], fs_base:["0x7ffff75a66c0",""] }[n];
+  return m ? [n, m[0], m[1], c] : [n, v, a, c];
+});
+const R_dl_t2f2 = [
+  ["rax",null,"",""], ["rbx","0x7ffff7da7ce4","t2 thread area","data"], ["rcx",null,"",""], ["rdx",null,"",""], ["rsi",null,"",""], ["rdi",null,"",""],
+  ["rbp","0x7ffff7da6e50","[t2 stack]","stack"], ["rsp","0x7ffff7da6e40","[t2 stack]","stack"], ["r8",null,"",""], ["r9",null,"",""], ["r10",null,"",""], ["r11",null,"",""],
+  ["r12","0x20","",""], ["r13","0x7fffffffd7d0","[stack]","stack"], ["r14","0x0","",""], ["r15","0x7fffffffd8d7","[stack]","stack"],
+  ["rip","0x4011c0","transfer+…","code"], ["cfa","0x7ffff7da6e60","","stack"]
+];
+
+const SRC_INV = {
+  47:"// Replaces an item by a fresh copy; the old one is freed but stays in `recent`.",
+  48:"static void restock(const char *name, int count) {",
+  49:"    struct item **pp = &table[hash(name)];",
+  50:"    while (*pp && strcmp((*pp)->name, name)) pp = &(*pp)->next;",
+  51:"    if (!*pp) return;",
+  52:"    struct item *old = *pp;",
+  53:"    *pp = old->next;",
+  54:"    add(name, count);",
+  55:"    poison(old, sizeof *old);",
+  56:"    free(old);",
+  57:"}",
+  58:"",
+  59:"// Sums the counts of the chains starting at items[0..n).",
+  60:"__attribute__((noinline)) static int total(struct item *const *items, int n) {",
+  61:"    int sum = 0;",
+  62:"    for (int i = 0; i < n; i++)",
+  63:"        for (struct item *it = items[i]; it; it = it->next) sum += it->count;",
+  64:"    return sum;",
+  65:"}",
+  66:"",
+  67:"static void report(const char *title) {",
+  68:"    printf(\"%s: %d\\n\", title, total(recent, nrecent < 4 ? nrecent : 4));",
+  69:"}",
+  82:"int main(void) {",
+  83:"    for (size_t i = 0; i < sizeof initial / sizeof initial[0]; i++) add(initial[i].name, initial[i].count);",
+  84:"    printf(\"nuts: %d\\n\", find(\"nuts\")->count);",
+  85:"    restock(\"bolts\", 200);",
+  86:"    report(\"recent total\");",
+  87:"    return 0;",
+  88:"}"
+};
+const SRC_DL = {
+  10:"static void *transfer(void *arg) {", 11:"    (void)arg;", 12:"    pthread_mutex_lock(&accounts);", 13:"    usleep(10000);",
+  14:"    pthread_mutex_lock(&audit);", 15:"    balance -= 10;", 16:"    entries++;", 17:"    pthread_mutex_unlock(&audit);",
+  18:"    pthread_mutex_unlock(&accounts);", 19:"    return 0;", 20:"}", 21:"",
+  22:"static void *auditor(void *arg) {", 23:"    (void)arg;", 24:"    pthread_mutex_lock(&audit);", 25:"    usleep(10000);",
+  26:"    pthread_mutex_lock(&accounts);", 27:"    printf(\"balance %d after %d entries\\n\", balance, entries);",
+  28:"    pthread_mutex_unlock(&accounts);", 29:"    pthread_mutex_unlock(&audit);", 30:"    return 0;", 31:"}", 32:"",
+  33:"int main(void) {", 34:"    pthread_t a, b;", 35:"    pthread_create(&a, 0, transfer, 0);", 36:"    pthread_create(&b, 0, auditor, 0);",
+  37:"    pthread_join(a, 0);", 38:"    pthread_join(b, 0);", 39:"    puts(\"done\");", 40:"    return 0;", 41:"}"
+};
+
+/* code rows: [addr, sym, bytes, text, comment, flags] flags: cur, bp */
+const D_inv1 = [
+  ["0x401410","total+0x20","48 8b 01","mov rax, qword ptr [rcx]","",""],
+  ["0x401413","total+0x23","48 85 c0","test rax, rax","",""],
+  ["0x401416","total+0x26","74 14","je 0x40142c","<total+0x3c>",""],
+  ["0x401418","total+0x28","0f 1f 84 00 00 00 00 00","nop dword ptr [rax+rax*1]","",""],
+  ["0x401420","total+0x30","03 50 18","add edx, dword ptr [rax+0x18]","faults here","cur"],
+  ["0x401423","total+0x33","48 8b 40 20","mov rax, qword ptr [rax+0x20]","",""],
+  ["0x401427","total+0x37","48 85 c0","test rax, rax","",""],
+  ["0x40142a","total+0x3a","75 f4","jne 0x401420","<total+0x30>",""],
+  ["0x40142c","total+0x3c","48 83 c1 08","add rcx, 0x8","",""],
+  ["0x401430","total+0x40","48 39 f1","cmp rcx, rsi","",""],
+  ["0x401433","total+0x43","75 db","jne 0x401410","<total+0x20>",""],
+  ["0x401435","total+0x45","89 d0","mov eax, edx","",""],
+  ["0x401437","total+0x47","c3","ret","",""]
+];
+const D_inv2 = [
+  ["0x401136","main+0x96","31 c0","xor eax, eax","",""],
+  ["0x401138","main+0x98","e8 13 ff ff ff","call 0x401050","<printf@plt>",""],
+  ["0x40113d","main+0x9d","b9 62 00 00 00","mov ecx, 0x62","'b'","cur bp"],
+  ["0x401142","main+0xa2","ba f6 05 40 00","mov edx, 0x4005f6","\"bolts\"",""],
+  ["0x401147","main+0xa7","b8 05 15 00 00","mov eax, 0x1505","5381",""],
+  ["0x40114c","main+0xac","66 0f 1f 84 00 00 00 00 00","nop word ptr [rax+rax*1]","",""],
+  ["0x401155","main+0xb5","66 66 2e 0f 1f 84 00 00 00 00 00","data16 cs nop word ptr [rax+rax*1]","",""],
+  ["0x401160","main+0xc0","89 c6","mov esi, eax","",""],
+  ["0x401162","main+0xc2","48 83 c2 01","add rdx, 0x1","",""],
+  ["0x401166","main+0xc6","c1 e6 05","shl esi, 0x5","",""],
+  ["0x401169","main+0xc9","01 f0","add eax, esi","",""],
+  ["0x40116b","main+0xcb","01 c8","add eax, ecx","",""]
+];
+const D_inv3 = [
+  ["0x7ffff7ea97c0","free","f3 0f 1e fa","endbr64","","cur bp"],
+  ["0x7ffff7ea97c4","free+0x4","48 85 ff","test rdi, rdi","",""],
+  ["0x7ffff7ea97c7","free+0x7","0f 84 db 00 00 00","je 0x7ffff7ea98a8","<free+0xe8>",""],
+  ["0x7ffff7ea97cd","free+0xd","40 f6 c7 0f","test dil, 0xf","",""],
+  ["0x7ffff7ea97d1","free+0x11","0f 85 c1 00 00 00","jne 0x7ffff7ea9898","<free+0xd8>",""],
+  ["0x7ffff7ea97d7","free+0x17","4c 8b 57 f8","mov r10, qword ptr [rdi-0x8]","",""],
+  ["0x7ffff7ea97db","free+0x1b","4d 89 d1","mov r9, r10","",""],
+  ["0x7ffff7ea97de","free+0x1e","49 83 e1 f8","and r9, 0xfffffffffffffff8","",""],
+  ["0x7ffff7ea97e2","free+0x22","4c 3b 0d 0f 5a 0f 00","cmp r9, qword ptr [rip+0xf5a0f]","",""],
+  ["0x7ffff7ea97e9","free+0x29","49 8d 49 e0","lea rcx, [r9-0x20]","",""]
+];
+const D_dl = [
+  ["0x7ffff7e95a98","__lll_lock_wait+0x18","44 89 c6","mov esi, r8d","",""],
+  ["0x7ffff7e95a9b","__lll_lock_wait+0x1b","45 31 d2","xor r10d, r10d","",""],
+  ["0x7ffff7e95a9e","__lll_lock_wait+0x1e","ba 02 00 00 00","mov edx, 0x2","",""],
+  ["0x7ffff7e95aa3","__lll_lock_wait+0x23","b8 ca 00 00 00","mov eax, 0xca","futex",""],
+  ["0x7ffff7e95aa8","__lll_lock_wait+0x28","40 80 f6 80","xor sil, 0x80","",""],
+  ["0x7ffff7e95aac","__lll_lock_wait+0x2c","0f 05","syscall","",""],
+  ["0x7ffff7e95aae","__lll_lock_wait+0x2e","48 3d 00 f0 ff ff","cmp rax, 0xfffffffffffff000","","cur"],
+  ["0x7ffff7e95ab4","__lll_lock_wait+0x34","76 d6","jbe 0x7ffff7e95a8c","<__lll_lock_wait+0xc>",""],
+  ["0x7ffff7e95ab6","__lll_lock_wait+0x36","83 f8 f5","cmp eax, 0xfffffff5","",""]
+];
+
+/* stack rows: [addr, value, note, region, frameLabel, edge] */
+const K_inv1 = [
+  ["0x7fffffffd9b8","0x40120c","main+0x16c · report [inlined] (inventory.c:68) · return address of f0","code","f0",true],
+  ["0x7fffffffd9c0","0x0","","","f2",true],
+  ["0x7fffffffd9c8","0x0","","","f2",false],
+  ["0x7fffffffd9d0","0x7fffffffda80","[stack]","stack","f2",false],
+  ["0x7fffffffd9d8","0x7ffff7e28301","libc.so.6+0x7d301 · return address of f2","code","f2",false],
+  ["0x7fffffffd9e0","0x7ffff7fefda0","ld-linux-x86-64.so.2+0x2eda0","data","",true],
+  ["0x7fffffffd9e8","0x7fffffffdb08","[stack]","stack","",false],
+  ["0x7fffffffd9f0","0x1f7fc1000","","","",false],
+  ["0x7fffffffd9f8","0x4010a0","main","code","",false],
+  ["0x7fffffffda00","0x7fffffffda40","[stack]","stack","",false],
+  ["0x7fffffffda08","0x7ffff7fee3a0","ld-linux-x86-64.so.2+0x2d3a0","data","",false],
+  ["0x7fffffffda10","0x0","","","",false]
+];
+const K_inv2 = [
+  ["0x7fffffffd9c0","0x0","","","f0–f1",true],
+  ["0x7fffffffd9c8","0x0","","","f0–f1",false],
+  ["0x7fffffffd9d0","0x7fffffffda80","[stack]","stack","f0–f1",false],
+  ["0x7fffffffd9d8","0x7ffff7e28301","libc.so.6+0x7d301 · return address of f1","code","f0–f1",false],
+  ["0x7fffffffd9e0","0x7ffff7fefda0","ld-linux-x86-64.so.2+0x2eda0","data","",true],
+  ["0x7fffffffd9e8","0x7fffffffdb08","[stack]","stack","",false],
+  ["0x7fffffffd9f0","0x1f7fc1000","","","",false],
+  ["0x7fffffffd9f8","0x4010a0","main","code","",false]
+];
+const K_inv3 = [
+  ["0x7fffffffd9b8","0x4011f7","main+0x157 · restock [inlined] (inventory.c:56) · return address of f0","code","f0",true],
+  ["0x7fffffffd9c0","0x0","","","f2",true],
+  ["0x7fffffffd9c8","0x0","","","f2",false],
+  ["0x7fffffffd9d0","0x7fffffffda80","[stack]","stack","f2",false],
+  ["0x7fffffffd9d8","0x7ffff7e28301","libc.so.6+0x7d301 · return address of f2","code","f2",false],
+  ["0x7fffffffd9e0","0x7ffff7fefda0","ld-linux-x86-64.so.2+0x2eda0","data","",true],
+  ["0x7fffffffd9e8","0x7fffffffdb08","[stack]","stack","",false],
+  ["0x7fffffffd9f0","0x1f7fc1000","","","",false]
+];
+function dlStack(base, lock, lockName, fnAddr, fnNote, saved, savedNote, tls) {
+  const h = (n) => "0x" + (BigInt(base) + BigInt(n)).toString(16);
+  return [
+    [h(0x00),"0x7ffff7e9c474","pthread_mutex_lock · return address of f0","code","f0",true],
+    [h(0x08), tls,"","","f1",true],
+    [h(0x10), lock, lockName,"data","f1",false],
+    [h(0x18), saved, savedNote,"stack","f1",false],
+    [h(0x20), fnAddr, fnNote + " · return address of f1","code","f1",false],
+    [h(0x28),"0x0","","","f2",true],
+    [h(0x30),"0x0","","","f2",false],
+    [h(0x38), "0x" + (BigInt(base) + 0x158n).toString(16), "[stack]","stack","f2",false],
+    [h(0x40),"0x7ffff7e98c42","start_thread · return address of f2","code","f2",false],
+    [h(0x48),"0x0","","","",true]
+  ];
+}
+const K_dl_t2 = dlStack("0x7ffff7da6e18","0x4030a0","audit","0x4011c0","transfer (deadlock.c:14)","0x7ffff7da6e50","[t2 stack]","0x7c3f7da7ce4");
+const K_dl_t3 = dlStack("0x7ffff75a5e18","0x403060","accounts","0x401223","auditor (deadlock.c:26)","0x7ffff75a5e50","[t3 stack]","0x87df75a5e50");
+
+const DLF = (fn, pc, line, a) => [
+  {id:"f0", pc:"0x7ffff7e95aae", fn:"__lll_lock_wait", args:null, mod:"libc.so.6", how:"eh_frame"},
+  {id:"f1", pc:"0x7ffff7e9c474", fn:"pthread_mutex_lock", args:null, mod:"libc.so.6", how:"eh_frame"},
+  {id:"f2", pc, fn, args:a, file:"deadlock.c", line, how:"eh_frame"},
+  {id:"f3", pc:"0x7ffff7e98c42", fn:"start_thread", args:null, mod:"libc.so.6", how:"eh_frame"},
+  {id:"f4", pc:"0x7ffff7f1e19c", fn:"__GI___clone3", args:null, mod:"libc.so.6", how:"eh_frame"}
+];
+
+const DEADLOCK_STOP = (id, after) => ({
+  id, run:1, pid:1709, title:"deadline", bad:false,
+  detail:"deadline passed after " + after + "; all 3 threads stopped",
+  thread:"t2", primary:"t2",
+  threads:[
+    {id:"t1", tid:1709, where:"__syscall_cancel_arch < … < main (deadlock.c:37)"},
+    {id:"t2", tid:1788, where:"__lll_lock_wait < … < transfer (deadlock.c:14)"},
+    {id:"t3", tid:1789, where:"__lll_lock_wait < … < auditor (deadlock.c:26)"}
+  ],
+  frames:{
+    t1:[
+      {id:"f0", pc:"0x7ffff7ea1332", fn:"__syscall_cancel_arch", args:null, mod:"libc.so.6", how:"context"},
+      {id:"f1", pc:"0x7ffff7e95889", fn:"__futex_abstimed_wait_cancelable64", args:null, mod:"libc.so.6", how:"eh_frame"},
+      {id:"f2", pc:"0x7ffff7e9aa5d", fn:"__pthread_clockjoin_ex", args:null, mod:"libc.so.6", how:"eh_frame"},
+      {id:"f3", pc:"0x4012aa", fn:"main", args:"", file:"deadlock.c", line:37, how:"eh_frame"}
+    ],
+    t2: DLF("transfer","0x4011c0",14,"arg=0x0"),
+    t3: DLF("auditor","0x401223",26,"arg=0x0")
+  },
+  hidden:{t1:3},
+  regs:{ t2:{f0:R_dl_t2, f2:R_dl_t2f2}, t3:{f0:R_dl_t3} },
+  changed: id === "e2" ? {t2:[], t3:[]} : null,
+  sys:{ t2:"blocked in futex(0x4030a0 &lt;audit&gt;, FUTEX_WAIT_PRIVATE, 2)", t3:"blocked in futex(0x403060 &lt;accounts&gt;, FUTEX_WAIT_PRIVATE, 2)" },
+  code:{ t2:D_dl, t3:D_dl },
+  stack:{ t2:K_dl_t2, t3:K_dl_t3 },
+  src:SRC_DL,
+  vars:{ "t2.f2":{args:[["arg","(void *) 0x0"]], locals:[]}, "t3.f2":{args:[["arg","(void *) 0x0"]], locals:[]}, "t1.f3":{args:[], locals:[["a","not captured in this example"],["b","not captured in this example"]]} }
+});
+
+const SESSIONS = {
+  inventory: {
+    name:"inventory", bin:"/work/inventory", build:"gcc -O2 -g · docs/examples/inventory.c", state:"stopped", clients:"1 client",
+    runs:[{n:1, pid:1547, how:"ldb run", stops:["e1"]}, {n:2, pid:1654, how:"ldb run --restart", stops:["e2","e3"]}],
+    feed:"feed-inventory",
+    bps:[["b1","restock","0x40113d","restock [inlined in main] (inventory.c:49) · inlined copy","1"],["b2","free","0x7ffff7ea97c0","free (libc.so.6)","1"]],
+    output:[["run 1","nuts: 300"],["run 2","nuts: 300"]],
+    paths:[
+      {label:"main (inventory.c)", n:3, kids:[
+        {label:"report [inlined] (inventory.c:68)", n:1, kids:[{label:"total (inventory.c:63)", n:1, stops:["e1"]}]},
+        {label:"restock [inlined] (inventory.c:49, 56)", n:2, stops:["e2"], kids:[{label:"free (libc.so.6)", n:1, stops:["e3"]}]}
+      ]}],
+    stops:{
+      e1:{ id:"e1", run:1, pid:1547, title:"SIGSEGV", bad:true, detail:"general protection fault in t1 at 0x401420 total (inventory.c:63)",
+        thread:"t1", primary:"t1",
+        threads:[{id:"t1", tid:1547, where:"total (inventory.c:63)"}],
+        frames:{ t1:[
+          {id:"f0", pc:"0x401420", fn:"total", args:"n=4, items=0x403080", file:"inventory.c", line:63, how:"context"},
+          {id:"f1", pc:"0x40120c", fn:"report", args:"title=0x4005bf \"recent total\"", file:"inventory.c", line:68, inl:true, how:"eh_frame"},
+          {id:"f2", pc:"0x40120c", fn:"main", args:"", file:"inventory.c", line:86, how:"eh_frame"} ] },
+        hidden:{t1:3},
+        regs:{ t1:{ f0:R_inv1,
+          f1:unwound(R_inv1,"0x40120c","main+0x16c · report [inlined]","0x7fffffffd9c0","[stack]"),
+          f2:unwound(R_inv1,"0x40120c","main+0x16c","0x7fffffffd9c0","[stack]") } },
+        changed:null,
+        fault:"read of [rax+0x18] = 0xddddddddddddddf5 by <b>add edx, dword ptr [rax+0x18]</b>: not a canonical address, so the kernel reported no fault address. rax = 0xdddddddddddddddd, the 0xdd fill pattern.",
+        code:{ t1:D_inv1 }, stack:{ t1:K_inv1 }, src:SRC_INV,
+        vars:{ "t1.f0":{args:[["n","4"],["items","(struct item * const*) 0x403080"]], locals:[["it","(struct item *) 0xdddddddddddddddd","bad"],["i","2"],["sum","-572661301"]]},
+               "t1.f1":{args:[["title","(const char *) 0x4005bf \"recent total\""]], locals:[]},
+               "t1.f2":{args:[], locals:[]} } },
+      e2:{ id:"e2", run:2, pid:1654, title:"breakpoint b1", bad:false, detail:"hit 1 in t2 at 0x40113d restock [inlined in main] (inventory.c:49)",
+        thread:"t2", primary:"t2",
+        threads:[{id:"t2", tid:1654, where:"restock [inlined] (inventory.c:49)"}],
+        frames:{ t2:[
+          {id:"f0", pc:"0x40113d", fn:"restock", args:"name=0x4005f6 \"bolts\", count=200", file:"inventory.c", line:49, inl:true, how:"context"},
+          {id:"f1", pc:"0x40113d", fn:"main", args:"", file:"inventory.c", line:85, how:"context"} ] },
+        hidden:{t2:3},
+        regs:{ t2:{ f0:R_inv2, f1:R_inv2 } },
+        changed:null,
+        code:{ t2:D_inv2 }, stack:{ t2:K_inv2 }, src:SRC_INV,
+        vars:{ "t2.f0":{args:[["name","(const char *) 0x4005f6 \"bolts\""],["count","200"]], locals:[["pp","<optimized out>","unk"],["old","<optimized out>","unk"]]},
+               "t2.f1":{args:[], locals:[]} } },
+      e3:{ id:"e3", run:2, pid:1654, title:"breakpoint b2", bad:false, detail:"hit 1 in t2 at 0x7ffff7ea97c0 free (libc.so.6)",
+        thread:"t2", primary:"t2",
+        threads:[{id:"t2", tid:1654, where:"free (libc.so.6)"}],
+        frames:{ t2:[
+          {id:"f0", pc:"0x7ffff7ea97c0", fn:"free", args:null, mod:"libc.so.6", how:"context"},
+          {id:"f1", pc:"0x4011f7", fn:"restock", args:"name=0x4005f6 \"bolts\", count=200", file:"inventory.c", line:56, inl:true, how:"eh_frame"},
+          {id:"f2", pc:"0x4011f7", fn:"main", args:"", file:"inventory.c", line:85, how:"eh_frame"} ] },
+        hidden:{t2:3},
+        regs:{ t2:{ f0:R_inv3,
+          f1:unwound(R_inv3,"0x4011f7","main+0x157 · restock [inlined]","0x7fffffffd9c0","[stack]"),
+          f2:unwound(R_inv3,"0x4011f7","main+0x157","0x7fffffffd9c0","[stack]") } },
+        changed:{ t2:["rax","rbx","rcx","rdx","rsi","rdi","rbp","rsp","r8","r9","r11","rip","eflags"] },
+        code:{ t2:D_inv3 }, stack:{ t2:K_inv3 }, src:SRC_INV,
+        vars:{ "t2.f0":{none:"free has no debug information (libc.so.6): its argument is in rdi, 0x404370 = recent[2]"},
+               "t2.f1":{args:[["name","(const char *) 0x4005f6 \"bolts\""],["count","200"]], locals:[["…","not captured in this example","unk"]]},
+               "t2.f2":{args:[], locals:[]} } }
+    }
+  },
+  deadlock: {
+    name:"deadlock", bin:"/work/deadlock", build:"gcc -O0 -g -pthread · docs/examples/deadlock.c", state:"stopped", clients:"1 client",
+    runs:[{n:1, pid:1709, how:"ldb run --deadline 2", stops:["e1","e2"]}],
+    feed:"feed-deadlock",
+    bps:[], output:[],
+    paths:[
+      {label:"__GI___clone3 (libc.so.6)", n:4, kids:[{label:"start_thread (libc.so.6)", n:4, kids:[
+        {label:"transfer (deadlock.c:14)", n:2, kids:[{label:"pthread_mutex_lock → __lll_lock_wait (libc.so.6)", n:2, stops:["e1 t2","e2 t2"]}]},
+        {label:"auditor (deadlock.c:26)", n:2, kids:[{label:"pthread_mutex_lock → __lll_lock_wait (libc.so.6)", n:2, stops:["e1 t3","e2 t3"]}]}]}]},
+      {label:"main (deadlock.c:37)", n:2, kids:[{label:"__pthread_clockjoin_ex → __futex_abstimed_wait_cancelable64 → __syscall_cancel_arch (libc.so.6)", n:2, stops:["e1 t1","e2 t1"]}]}
+    ],
+    stops:{ e1:DEADLOCK_STOP("e1","2.0s"), e2:DEADLOCK_STOP("e2","1.0s") }
+  },
+  d8: {
+    name:"d8", bin:"out/x64.debug/d8", build:"illustrative: split-DWARF support for d8 is in progress", state:"running", clients:"1 client",
+    illustrative:true, runs:[{n:1, pid:null, how:"ldb run --deadline 30", stops:[]}], feed:null, bps:[["b1","v8::internal::Isolate::Throw","pending","","0"]], output:[], paths:[], stops:{},
+    feedText:"$ ldb open out/x64.debug/d8 -- --allow-natives-syntax poc.js\nopened out/x64.debug/d8 (executable, DWARF: 1720 units, 1464 split-DWARF skeletons …)\n[not started | d8]\n$ ldb break v8::internal::Isolate::Throw\nb1 v8::internal::Isolate::Throw: pending (no DWARF name yet in loaded units)\n[not started | d8]\n$ ldb run --deadline 30\n(running: no answer yet)"
+  }
+};
+const ORDER = ["inventory","deadlock","d8"];
+
+/* ---------------- rendering ---------------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const st = { sid:"inventory", stop:null, live:true, thread:null, frame:null, tab:"activity" };
+
+function feedOf(s) {
+  const text = s.feed ? $(s.feed).textContent.trim() : s.feedText;
+  const parts = text.split(/\n(?=\$ ldb )/);
+  return parts.map((p) => {
+    const nl = p.indexOf("\n");
+    const cmd = nl < 0 ? p : p.slice(0, nl);
+    const out = nl < 0 ? "" : p.slice(nl + 1);
+    const m = out.match(/\[stopped (e\d+)/g);
+    const ev = m ? m[m.length - 1].slice(9) : null;
+    const err = /\(exit code [1-9]/.test(out) || /^error:/m.test(out);
+    const note = /^\$ ldb note /.test(cmd);
+    const madeStop = (out.match(/^(e\d+) /) || [])[1] || null;
+    return { cmd: cmd.replace(/^\$ /, ""), out, ev, err, note, madeStop, tokens: Math.ceil(new TextEncoder().encode(out).length / 3) };
+  });
+}
+function latestStop(s) { const all = s.runs.flatMap((r) => r.stops); return all.length ? all[all.length - 1] : null; }
+
+function renderRail() {
+  $("rail").innerHTML = ORDER.map((id) => {
+    const s = SESSIONS[id];
+    const ls = latestStop(s);
+    const stop = ls ? s.stops[ls] : null;
+    const pill = s.state === "running" ? `<span class="pill running">running</span>` :
+      `<span class="pill ${stop && stop.bad ? "fault" : "stopped"}">${stop ? stop.id + " " + esc(stop.title) : "stopped"}</span>`;
+    const where = s.state === "running" ? "12.4 s of 30 s deadline" :
+      stop ? esc(stop.threads.find((t) => t.id === stop.thread).where) : "";
+    const f = s.feed ? feedOf(s) : [];
+    const extra = s.illustrative ? `<span class="pill ill">illustrative</span>` : `${f.length} commands · ${f.filter((e) => e.note).length} notes`;
+    return `<button class="sess" data-sid="${id}" aria-current="${id === st.sid}"><span class="n">${esc(s.name)} ${pill}</span><span class="w">${where}</span><span class="w fnt">${extra}</span></button>`;
+  }).join("");
+  document.querySelectorAll(".sess").forEach((b) => b.addEventListener("click", () => selectSession(b.dataset.sid)));
+  $("tb-meta").textContent = ORDER.length + " sessions · 2 stopped · 1 running";
+}
+
+function selectSession(sid) {
+  st.sid = sid; st.live = true; st.stop = latestStop(SESSIONS[sid]); st.thread = null; st.frame = null;
+  renderAll();
+}
+function selectStop(id) {
+  const s = SESSIONS[st.sid];
+  st.stop = id; st.live = id === latestStop(s); st.thread = null; st.frame = null;
+  renderAll();
+}
+
+function curStop() { const s = SESSIONS[st.sid]; return st.stop ? s.stops[st.stop] : null; }
+function curThread(stop) { return st.thread || stop.primary; }
+function frames(stop) { return stop.frames[curThread(stop)] || []; }
+function defaultFrame(stop) {
+  const fr = frames(stop);
+  return st.frame || (fr[0] && fr[0].id);
+}
+
+function renderHead() {
+  const s = SESSIONS[st.sid];
+  const stop = curStop();
+  const run = stop ? s.runs.find((r) => r.n === stop.run) : s.runs[s.runs.length - 1];
+  $("shead").innerHTML = `<span class="bin">${esc(s.bin)}</span><span class="k">${esc(s.build)}</span>` +
+    `<span class="k">run ${run.n}${run.pid ? " · pid " + run.pid : ""} · ${esc(s.clients)}</span>`;
+  if (!stop) {
+    $("stopline").innerHTML = `<span class="pill running">running</span><span class="mut">ldb run --deadline 30 · 12.4 s elapsed · CPU 11.9 s · no stop yet in this run</span>`;
+  } else {
+    $("stopline").innerHTML = `<span class="ev">${stop.id}</span><span class="why ${stop.bad ? "bad" : ""}">${esc(stop.title)}</span><span class="mut">${esc(stop.detail)}</span>`;
+  }
+  const chips = s.runs.map((r) => `<span class="run">run ${r.n}</span>` + r.stops.map((e) =>
+    `<button class="chip" data-stop="${e}" aria-pressed="${e === st.stop}">${e} ${esc(s.stops[e].title)}</button>`).join("")).join("");
+  $("hist").innerHTML = `<span class="lbl">stops</span>${chips}` +
+    (stop ? `<button class="chip livechip" data-live="1" aria-pressed="${st.live}">${st.live ? "● following live" : "return to live"}</button>` : `<span class="chip livechip" aria-pressed="true">● following live</span>`);
+  document.querySelectorAll("#hist [data-stop]").forEach((b) => b.addEventListener("click", () => selectStop(b.dataset.stop)));
+  const lv = document.querySelector("#hist [data-live]");
+  if (lv) lv.addEventListener("click", () => selectStop(latestStop(s)));
+  const ban = $("banner");
+  ban.className = "banner";
+  if (stop && !st.live) { ban.textContent = `Showing ${stop.id} from history. The session has moved on to ${latestStop(s)}; this view is a stored snapshot.`; ban.classList.add("on"); }
+  else if (stop && stop.changed && stop.changed[curThread(stop)] && stop.changed[curThread(stop)].length === 0) {
+    ban.textContent = `No register in ${curThread(stop)} changed since the previous stop: the thread has not moved.`; ban.classList.add("on");
+  }
+}
+
+function regRows(list, changed) {
+  return list.map(([n, v, a, c]) => {
+    const chg = changed && changed.includes(n);
+    if (v === null) return `<div class="reg"><span class="nm">${n}</span><span class="v c-unk">unknown</span><span class="fnt">not saved by the callee</span></div>`;
+    const cls = c ? "c-" + c : "";
+    return `<div class="reg${chg ? " chg" : ""}"><span class="nm">${n}</span><span class="v ad">${v}</span><span class="${cls}">${esc(a)}</span></div>`;
+  }).join("");
+}
+
+function renderPanes() {
+  const stop = curStop();
+  const panes = ["p-regs","p-dis","p-src","p-stk","p-bt","p-var"];
+  if (!stop) {
+    const msg = `<div class="mut">Running. Panes fill in at the next stop; the last snapshot of this run is shown here when there is one.</div>`;
+    panes.forEach((p) => { $(p).innerHTML = msg; });
+    ["h-regs","h-dis","h-src","h-stk","h-bt","h-var"].forEach((h) => { $(h).textContent = ""; });
+    $("p-bt").innerHTML = `<div class="mut">heartbeat every second: 12.4 s of 30 s, CPU 11.9 s</div><div class="regnote">breakpoint b1 v8::internal::Isolate::Throw is pending until a unit with that name is indexed</div>`;
+    return;
+  }
+  const t = curThread(stop);
+  const fid = defaultFrame(stop);
+  const fr = frames(stop);
+  const f = fr.find((x) => x.id === fid) || fr[0];
+
+  // registers
+  const regsT = stop.regs[t] || {};
+  const list = regsT[f.id] || null;
+  const chg = stop.changed ? stop.changed[t] : null;
+  $("h-regs").textContent = `${t}.${f.id}` + (chg && chg.length ? ` · ${chg.length} changed since previous stop` : "");
+  if (list) {
+    const unknown = list.filter((r) => r[1] === null).length;
+    $("p-regs").innerHTML = regRows(list, f.id === "f0" ? chg : null) +
+      (unknown ? `<div class="regnote">${list.length - unknown} of ${list.length} recovered by the unwinder for this frame; the rest were not saved.</div>` : "") +
+      (stop.sys && stop.sys[t] && f.id === "f0" ? `<div class="sys">${stop.sys[t]}</div>` : "");
+  } else {
+    $("p-regs").innerHTML = `<div class="mut">${t}.${f.id}: not captured in this example</div>`;
+  }
+
+  // code
+  const code = stop.code[t];
+  $("h-dis").textContent = code ? code.find((r) => r[5].includes("cur"))[1] : "";
+  $("p-dis").innerHTML = (stop.fault ? `<div class="fault">fault: ${stop.fault}</div>` : "") +
+    (stop.sys && stop.sys[t] ? `<div class="sys">${stop.sys[t]}</div>` : "") +
+    (code ? code.map(([ad, sym, by, tx, cm, fl]) => {
+      const cur = fl.includes("cur"), bp = fl.includes("bp");
+      const txt = esc(tx).replace(/(\[[^\]]+\])/g, "<b>$1</b>");
+      return `<div class="dis${cur ? " cur" : ""}"><span class="mk${bp ? " bp" : ""}">${cur ? "▶" : bp ? "●" : " "}</span><span class="ad">${ad}</span><span class="by">${by}</span><span class="op">${txt}${cm ? ` <span class="cm">; ${esc(cm)}</span>` : ""}</span></div>`;
+    }).join("") : `<div class="mut">not captured</div>`);
+
+  // source
+  const fi = fr.indexOf(f);
+  const sf = f.file ? f : fr.slice(fi).find((x) => x.file);
+  if (sf) {
+    const lines = stop.src; const lo = sf.line - 5, hi = sf.line + 4;
+    let html = "";
+    for (let n = lo; n <= hi; n++) if (lines[n] !== undefined) html += `<div class="src${n === sf.line ? " cur" : ""}"><span class="mk">${n === sf.line ? "▶" : " "}</span><span class="ln">${n}</span><span>${esc(lines[n])}</span></div>`;
+    const why = sf !== f ? `<div class="regnote">${esc(f.fn)} has no source (${esc(f.mod)} has no debug information); showing ${sf.id} ${esc(sf.fn)}, the nearest caller with source.</div>` : "";
+    $("h-src").textContent = `${sf.id} · ${sf.file}:${sf.line}`;
+    $("p-src").innerHTML = html + why;
+  } else {
+    $("h-src").textContent = f.mod || "";
+    $("p-src").innerHTML = `<div class="mut">${esc(f.fn)}: no source (${esc(f.mod)} has no debug information)</div>`;
+  }
+
+  // stack
+  const stk = stop.stack[t];
+  $("h-stk").textContent = stk ? `${t} · rsp ${stk[0][0]}` : "";
+  $("p-stk").innerHTML = stk ? stk.map(([ad, v, nt, rg, lab, edge], i) =>
+    `<div class="stk${edge && i ? " edge" : ""}"><span class="fr">${lab}</span><span class="off">+0x${(i * 8).toString(16)}</span><span class="ad">${ad.slice(-12)}</span><span class="${rg ? "c-" + rg : "mut"}">${v}</span><span class="fnt">${esc(nt)}</span></div>`).join("") : `<div class="mut">not captured</div>`;
+
+  // backtrace with thread chips
+  const thr = stop.threads.length > 1 ? `<div class="thr">` + stop.threads.map((x) =>
+    `<button class="chip" data-thr="${x.id}" aria-pressed="${x.id === t}">${x.id}${x.id === stop.primary && stop.title !== "deadline" ? "*" : ""}</button>`).join("") + `</div>` : "";
+  $("h-bt").textContent = `${t} · ${fr.length} shown` + (stop.hidden && stop.hidden[t] ? ` · ${stop.hidden[t]} below main hidden` : "");
+  $("p-bt").innerHTML = thr + fr.map((x) => {
+    const where = x.file ? `${x.file}:${x.line}` : x.mod;
+    const how = x.how === "context" ? "" : `<span class="badge">${x.how}</span>`;
+    const args = x.args === null ? "" : `(<span class="mut">${esc(x.args)}</span>)`;
+    return `<button class="frm" data-frame="${x.id}" aria-pressed="${x.id === f.id}"><span class="id">${x.id}</span><span><span class="ad">${x.pc}</span> <span class="fn">${esc(x.fn)}</span>${args}${x.inl ? ` <span class="inl">[inlined]</span>` : ""} <span class="fnt">${esc(where)}</span>${how}</span></button>`;
+  }).join("");
+  document.querySelectorAll("#p-bt [data-thr]").forEach((b) => b.addEventListener("click", () => { st.thread = b.dataset.thr; st.frame = null; renderAll(); }));
+  document.querySelectorAll("#p-bt [data-frame]").forEach((b) => b.addEventListener("click", () => { st.frame = b.dataset.frame; renderAll(); }));
+
+  // variables
+  const v = stop.vars[`${t}.${f.id}`];
+  $("h-var").textContent = `${t}.${f.id} ${f.fn}`;
+  const vrow = ([n, val, c]) => `<div class="var"><span class="vn">${esc(n)}</span> = <span class="${c ? "c-" + c : ""}">${esc(val)}</span></div>`;
+  if (!v) $("p-var").innerHTML = `<div class="mut">${f.file ? "no variables captured for this frame" : "no debug information for " + esc(f.fn)}</div>`;
+  else if (v.none) $("p-var").innerHTML = `<div class="mut">${esc(v.none)}</div>`;
+  else $("p-var").innerHTML = `<div class="vsec">arguments</div>` + (v.args.length ? v.args.map(vrow).join("") : `<div class="fnt">none</div>`) +
+    `<div class="vsec">locals</div>` + (v.locals.length ? v.locals.map(vrow).join("") : `<div class="fnt">none in scope here</div>`);
+}
+
+const TABS = [["activity","Agent activity"],["tree","Execution tree"],["paths","Explored paths"],["bps","Breakpoints"],["out","Program output"]];
+function renderDock() {
+  const s = SESSIONS[st.sid];
+  $("tabs").innerHTML = TABS.map(([k, l]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${k === st.tab}">${l}</button>`).join("");
+  document.querySelectorAll("#tabs .tab").forEach((b) => b.addEventListener("click", () => { st.tab = b.dataset.tab; renderDock(); }));
+  const feed = feedOf(s);
+  const tb = $("tabbody");
+  if (st.tab === "activity") {
+    const total = feed.reduce((a, e) => a + e.tokens, 0);
+    tb.innerHTML = `<div class="mini">${feed.length} commands · ~${total.toLocaleString("en")} tokens of output read by the agent (estimate: bytes ÷ 3, as ldb counts) · newest last</div>` +
+      feed.map((e, i) => `<div class="act${e.err ? " err" : ""}${e.note ? " note" : ""}${e.ev && e.ev === st.stop ? " cur" : ""}"><div class="cmd"><span class="at">#${i + 1}</span><span class="c">$ ${esc(e.cmd)}</span><span class="at">${e.ev ? "at " + e.ev : "before any stop"} · ~${e.tokens} tokens${e.err ? " · error" : ""}</span></div>${e.out ? `<pre>${esc(e.out)}</pre>` : ""}</div>`).join("");
+  } else if (st.tab === "tree") {
+    tb.innerHTML = treeHtml(s, feed);
+    tb.querySelectorAll("[data-stop]").forEach((x) => { x.addEventListener("click", () => selectStop(x.dataset.stop)); x.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectStop(x.dataset.stop); } }); });
+  } else if (st.tab === "paths") {
+    tb.innerHTML = s.paths.length ? `<div class="mini">every stop's backtrace merged from the outermost frame inwards; counts are stops through that frame</div><div class="tree">${pathsHtml(s.paths, "")}</div>` : `<div class="mut">no stops yet</div>`;
+  } else if (st.tab === "bps") {
+    tb.innerHTML = s.bps.length ? s.bps.map(([id, loc, ad, wh, h]) => `<div class="row"><span class="c-bad">${id}</span><span>${esc(loc)}</span><span class="ad">${ad}</span><span class="fnt">${esc(wh)}</span><span class="mut">hits ${h}</span></div>`).join("") : `<div class="mut">no breakpoints</div>`;
+  } else {
+    tb.innerHTML = s.output.length ? s.output.map(([r, l]) => `<div class="row"><span class="fnt">${r}</span><span>| ${esc(l)}</span></div>`).join("") : `<div class="mut">no output</div>`;
+  }
+}
+
+function treeHtml(s, feed) {
+  const lines = [`<span class="node">session ${esc(s.name)}</span>`];
+  s.runs.forEach((r, ri) => {
+    const lastRun = ri === s.runs.length - 1;
+    lines.push(`${lastRun ? "└─" : "├─"} <span class="node">run ${r.n}${r.pid ? " · pid " + r.pid : ""}</span> <span class="cmds">started by ${esc(r.how)}</span>`);
+    const pre = lastRun ? "   " : "│  ";
+    if (!r.stops.length) lines.push(`${pre}└─ <span class="cmds">running…</span>`);
+    r.stops.forEach((e, si) => {
+      const lastStop = si === r.stops.length - 1;
+      const stop = s.stops[e];
+      const via = feed.find((x) => x.madeStop === e);
+      const cmds = feed.filter((x) => x.ev === e && x.madeStop !== e);
+      const live = e === latestStop(s) ? " ◂ now" : "";
+      lines.push(`${pre}${lastStop ? "└─" : "├─"} <span class="cmds">${via ? esc(via.cmd.replace(/^ldb /, "")) + " →" : ""}</span> <span class="stopn" data-stop="${e}" role="button" tabindex="0">${e} ${esc(stop.title)}</span> <span class="cmds">${esc(stop.detail.replace(/^.* at /, "").replace(/^deadline passed after /, ""))}${live}</span>`);
+      const pre2 = pre + (lastStop ? "   " : "│  ");
+      if (cmds.length) lines.push(`${pre2}<span class="cmds">${cmds.map((c) => esc(c.cmd.replace(/^ldb /, "").replace(/^note .*/, "note"))).join(" · ")}</span>`);
+    });
+  });
+  return `<div class="tree">${lines.join("\n")}</div>`;
+}
+function pathsHtml(nodes, pre) {
+  return nodes.map((n, i) => {
+    const last = i === nodes.length - 1;
+    const stops = n.stops ? " " + n.stops.map((x) => `<span class="stopm">● ${x}</span>`).join(" ") : "";
+    const head = `${pre}${pre === "" && nodes.length === 1 ? "" : last ? "└─ " : "├─ "}<span class="node">${esc(n.label)}</span> <span class="cmds">×${n.n}</span>${stops}`;
+    const kids = n.kids ? "\n" + pathsHtml(n.kids, pre + (pre === "" && nodes.length === 1 ? "" : last ? "   " : "│  ")) : "";
+    return head + kids;
+  }).join("\n");
+}
+
+function renderAll() { renderRail(); renderHead(); renderPanes(); renderDock(); }
+st.stop = latestStop(SESSIONS[st.sid]);
+renderAll();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 /-
 Proofs about the Aeneas translation of `core/ldb-inflate/src/bits.rs`
-(`Generated/LdbCore.lean`, namespace `ldb_core.ldb_inflate.bits`).
+(`Generated/LdbInflate.lean`, namespace `ldb_core.ldb_inflate.bits`).
 
 L1: every function is total for all arguments (each `@[step]` triple has no precondition).
 The postconditions record what the callers need for their own totality and termination

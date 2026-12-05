@@ -1,6 +1,6 @@
 /-
 Proofs about the Aeneas translation of `core/ldb-bytes/src/read.rs`
-(`Generated/LdbCore.lean`, namespace `ldb_core.ldb_bytes.read`).
+(`Generated/LdbBytes.lean`, namespace `ldb_core.ldb_bytes.read`).
 
 Every function of the module gets a `@[step]` specification `f args ⦃ r => … ⦄`. The triple
 is total correctness, so each of these is the L1 statement (no panic, no overflow, no
@@ -14,6 +14,7 @@ postcondition matches on the returned `Result`:
 Because they are `@[step]`, `step*` uses them automatically in any later proof about code
 that calls `ldb_bytes::read` (the ELF parser, and later DWARF and friends).
 -/
+import Generated.LdbBytes
 import Proofs.Common
 
 open Aeneas Aeneas.Std Result ControlFlow

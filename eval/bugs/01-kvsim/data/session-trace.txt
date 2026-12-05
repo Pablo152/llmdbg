@@ -1,0 +1,105 @@
+# Session cache trace captured from the staging web tier, 2026-11-18.
+# Replayed against kvsim with the default 16 KiB limit.
+#
+# t=0: three users log in
+SET sess:4c1d07a9e2b35f68 "{\"user\":1017,\"role\":\"viewer\",\"ip\":\"198.51.100.23\"}" EX 900
+SET sess:7f3a9c2e41b0d556 "{\"user\":1042,\"role\":\"editor\",\"ip\":\"203.0.113.7\"}" EX 1800
+SET sess:a90b2c7d13e4f851 "{\"user\":1093,\"role\":\"viewer\",\"ip\":\"192.0.2.144\"}" EX 900
+SET cfg:theme "dark"
+SET cfg:features "search,export,comments"
+SET cfg:motd "Scheduled maintenance Saturday 02:00-04:00 UTC"
+INCR rate:198.51.100.23
+INCR rate:203.0.113.7
+INCR rate:192.0.2.144
+EXPIRE rate:198.51.100.23 60
+EXPIRE rate:203.0.113.7 60
+EXPIRE rate:192.0.2.144 60
+SET user:1017:profile "{\"name\":\"Arjun Mehta\",\"tz\":\"Asia/Kolkata\",\"lang\":\"en\"}" EX 3600
+SET user:1093:profile "{\"name\":\"Lucia Ferraro\",\"tz\":\"Europe/Rome\",\"lang\":\"it\"}" EX 3600
+GET sess:7f3a9c2e41b0d556
+GET cfg:theme
+TTL sess:4c1d07a9e2b35f68
+APPEND log:audit "login 1017;"
+APPEND log:audit "login 1042;"
+APPEND log:audit "login 1093;"
+TICK 30
+INCR rate:203.0.113.7
+INCR rate:203.0.113.7
+INCR rate:198.51.100.23
+GET user:1017:profile
+GET user:1042:profile
+TICK 45
+GET rate:203.0.113.7
+TTL rate:203.0.113.7
+SET cart:1093 "[{\"sku\":\"A-1180\",\"qty\":1}]" EX 1200
+SET cart:1017 "[{\"sku\":\"B-2207\",\"qty\":2},{\"sku\":\"C-0031\",\"qty\":1}]" EX 1200
+APPEND log:audit "cart 1093;"
+APPEND log:audit "cart 1017;"
+KEYS cart:
+STATS
+CHECK
+# t=75: one more user, profile cache warmed for the editor
+SET sess:2e8f61b0c4d9a733 "{\"user\":1108,\"role\":\"viewer\",\"ip\":\"198.51.100.61\"}" EX 900
+INCR rate:198.51.100.61
+EXPIRE rate:198.51.100.61 60
+APPEND log:audit "login 1108;"
+TICK 120
+GET sess:4c1d07a9e2b35f68
+GET cart:1017
+INCRBY stock:A-1180 -1
+INCRBY stock:B-2207 -2
+GET stock:A-1180
+SET cfg:motd "Maintenance moved to Sunday 02:00-04:00 UTC"
+GET cfg:motd
+TICK 225
+# t=420
+SET sess:7f3a9c2e41b0d556 "{\"user\":1042,\"role\":\"editor\",\"ip\":\"203.0.113.7\",\"remember\":true}"
+SET user:1042:profile "{\"name\":\"Dana Whitfield\",\"tz\":\"America/Chicago\",\"lang\":\"en\",\"plan\":\"team\",\"avatar\":\"/u/1042.png\"}" EX 3600
+TTL sess:7f3a9c2e41b0d556
+APPEND log:audit "remember 1042;"
+INCR rate:203.0.113.7
+EXPIRE rate:203.0.113.7 60
+GET sess:7f3a9c2e41b0d556
+SET draft:1042:88 "Quarterly report: revenue up 4%, churn flat." EX 7200
+PERSIST cfg:motd
+TICK 180
+GET cart:1093
+SET cart:1093 "[{\"sku\":\"A-1180\",\"qty\":1},{\"sku\":\"D-4410\",\"qty\":3}]" EX 1200
+INCRBY stock:D-4410 -3
+APPEND log:audit "cart 1093;"
+STATS
+CHECK
+TICK 300
+# t=900: the two 15-minute sessions lapse
+GET sess:4c1d07a9e2b35f68
+GET sess:a90b2c7d13e4f851
+SET sess:5b0e3d82f7a1c946 "{\"user\":1017,\"role\":\"viewer\",\"ip\":\"198.51.100.23\"}" EX 900
+APPEND log:audit "login 1017;"
+TTL user:1017:profile
+GET draft:1042:88
+KEYS sess:
+TICK 240
+GET cart:1017
+DEL cart:1017
+APPEND log:audit "checkout 1017;"
+INCRBY stock:B-2207 -2
+INCRBY stock:C-0031 -1
+GET sess:2e8f61b0c4d9a733
+TICK 300
+KEYS user:
+STATS
+CHECK
+TICK 300
+# t=1740
+GET sess:7f3a9c2e41b0d556
+SET draft:1042:88 "Quarterly report: revenue up 4%, churn flat, NPS 41." EX 7200
+APPEND log:audit "draft 1042;"
+TICK 120
+# t=1860
+GET sess:7f3a9c2e41b0d556
+GET draft:1042:88
+GET log:audit
+TICK 600
+STATS
+KEYS
+CHECK

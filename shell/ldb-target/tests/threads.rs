@@ -478,3 +478,44 @@ fn job_control_stop_and_continue() {
         reader.join().unwrap();
     });
 }
+
+/// The interrupt flag ends a run long before its deadline, with every thread stopped, and
+/// once cleared the next run honours its own deadline again.
+#[test]
+fn interrupt_flag_ends_run() {
+    let exe = need_inferior!().to_path_buf();
+    with_timeout(120, move || {
+        let mut t = launch(&exe, &["spin_threads", "4"]);
+        let flag = t.interrupt_flag();
+        let setter = {
+            let flag = flag.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            })
+        };
+        let start = Instant::now();
+        match t.resume(start + Duration::from_secs(60)).unwrap() {
+            StopEvent::DeadlineExpired { unresponsive } => assert!(unresponsive.is_empty()),
+            e => panic!("{e:?}"),
+        }
+        let took = start.elapsed();
+        eprintln!("interrupted after {took:?}");
+        assert!(took >= Duration::from_millis(200) && took < Duration::from_millis(200) + DEADLINE_SLACK, "{took:?}");
+        assert!(all_traced_stopped(t.pid()), "{:?}", thread_states(t.pid()));
+        setter.join().unwrap();
+        // Still set: a step returns at once.
+        let tid = t.pid();
+        let s = Instant::now();
+        let _ = t.step(tid, s + Duration::from_secs(60)).unwrap();
+        assert!(s.elapsed() < DEADLINE_SLACK);
+        flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        let s = Instant::now();
+        match t.resume(s + Duration::from_millis(300)).unwrap() {
+            StopEvent::DeadlineExpired { .. } => {}
+            e => panic!("{e:?}"),
+        }
+        assert!(s.elapsed() >= Duration::from_millis(300));
+        t.kill().unwrap();
+    });
+}

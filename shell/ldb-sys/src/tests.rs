@@ -239,3 +239,136 @@ fn aslr_disabled_in_child() {
     let s = wait_status(pid);
     assert!(wifsignaled(s));
 }
+
+/// A signal blocked in a thread stays pending for it and `wait_signal` takes it; signals
+/// outside the 1..=1024 range are refused.
+#[test]
+fn block_and_wait_signal() {
+    let me = std::process::id() as Pid;
+    std::thread::spawn(move || {
+        block_signals(&[SIGUSR2, SIGWINCH]).unwrap();
+        tgkill(me, gettid(), SIGWINCH).unwrap();
+        assert_eq!(wait_signal(&[SIGUSR2, SIGWINCH]).unwrap(), SIGWINCH);
+        tgkill(me, gettid(), SIGUSR2).unwrap();
+        assert_eq!(wait_signal(&[SIGUSR2]).unwrap(), SIGUSR2);
+    })
+    .join()
+    .unwrap();
+    assert_eq!(block_signals(&[0]), Err(Errno::EINVAL));
+    assert_eq!(wait_signal(&[2000]), Err(Errno::EINVAL));
+}
+
+/// `setsid` succeeding would move the test process out of its session, so the success path
+/// is tested by `shell/ldb`'s daemon tests (`ldbd` runs in a session of its own). Here: a
+/// process group leader gets EPERM as an error, and nothing changes.
+#[test]
+fn setsid_reports_errors() {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+    let rest = &stat[stat.rfind(')').unwrap() + 2..];
+    let f: Vec<&str> = rest.split(' ').collect();
+    let pgrp: i32 = f[2].parse().unwrap();
+    if pgrp == std::process::id() as i32 {
+        assert_eq!(setsid(), Err(Errno::EPERM));
+    }
+}
+
+/// What is written to the slave of a pty comes out of the master unchanged (raw mode: no
+/// `\r` added); the master is non-blocking; closing the slave makes the master fail with EIO.
+#[test]
+fn pty_pair() {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    let (master, slave) = open_pty().unwrap();
+    let mut m = std::fs::File::from(master);
+    let mut s = std::fs::File::from(slave);
+    let mut buf = [0u8; 64];
+    assert_eq!(m.read(&mut buf).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    s.write_all(b"one\ntwo\n").unwrap();
+    // The kernel moves pty data to the master side asynchronously (a work queue): poll.
+    let t = std::time::Instant::now();
+    let mut got = Vec::new();
+    while got.len() < 8 && t.elapsed() < std::time::Duration::from_secs(10) {
+        match m.read(&mut buf) {
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(std::time::Duration::from_millis(1)),
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert_eq!(got, b"one\ntwo\n");
+    let fd = s.as_raw_fd();
+    assert!(fd > 2);
+    drop(s);
+    let t = std::time::Instant::now();
+    let err = loop {
+        match m.read(&mut buf) {
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && t.elapsed() < std::time::Duration::from_secs(10) => {
+                std::thread::sleep(std::time::Duration::from_millis(1))
+            }
+            other => break other,
+        }
+    };
+    assert_eq!(err.unwrap_err().raw_os_error(), Some(5));
+}
+
+fn scratch_file(tag: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join(format!("ldb-sys-mmap-{}-{tag}", std::process::id()));
+    std::fs::write(&p, bytes).unwrap();
+    p
+}
+
+/// The process maps `p` (an entry of `/proc/self/maps` names it).
+fn mapped(p: &std::path::Path) -> bool {
+    std::fs::read_to_string("/proc/self/maps").unwrap().lines().any(|l| l.ends_with(p.to_str().unwrap()))
+}
+
+#[test]
+fn mmap_reads_the_file_and_unmaps_on_drop() {
+    let bytes: Vec<u8> = (0..3 * 4096 + 17).map(|i| (i * 7 % 251) as u8).collect();
+    let p = scratch_file("whole", &bytes);
+    let m = Mmap::open(&p).unwrap();
+    assert_eq!(m.len(), bytes.len());
+    assert_eq!(&m[..], &bytes[..]);
+    assert!(mapped(&p));
+    // Advice on any range (clamped, page-widened) succeeds; DONTNEED keeps the contents.
+    m.advise(5000, 100, MADV_WILLNEED).unwrap();
+    m.advise(0, usize::MAX, MADV_SEQUENTIAL).unwrap();
+    m.advise(1, 9000, MADV_DONTNEED).unwrap();
+    m.advise(1 << 40, 1, MADV_DONTNEED).unwrap();
+    assert_eq!(&m[..], &bytes[..]);
+    drop(m);
+    assert!(!mapped(&p));
+    std::fs::remove_file(&p).unwrap();
+}
+
+#[test]
+fn mmap_empty_missing_and_unlinked() {
+    let p = scratch_file("empty", b"");
+    let m = Mmap::open(&p).unwrap();
+    assert!(m.is_empty());
+    assert_eq!(m.as_slice(), b"");
+    std::fs::remove_file(&p).unwrap();
+    assert_eq!(Mmap::open(&p).unwrap_err(), Errno(2)); // ENOENT
+    // A directory cannot be mapped.
+    assert!(Mmap::open(&std::env::temp_dir()).is_err());
+    // An unlinked file stays readable through its mapping.
+    let p = scratch_file("unlinked", b"still here");
+    let m = Mmap::open(&p).unwrap();
+    std::fs::remove_file(&p).unwrap();
+    assert_eq!(&m[..], b"still here");
+}
+
+#[test]
+fn mmap_shared_between_threads() {
+    let bytes: Vec<u8> = (0..1 << 20).map(|i| (i % 253) as u8).collect();
+    let p = scratch_file("threads", &bytes);
+    let m = std::sync::Arc::new(Mmap::open(&p).unwrap());
+    std::fs::remove_file(&p).unwrap();
+    let hs: Vec<_> = (0..4)
+        .map(|k| {
+            let m = m.clone();
+            std::thread::spawn(move || m.iter().skip(k).step_by(4).map(|&b| b as u64).sum::<u64>())
+        })
+        .collect();
+    let total: u64 = hs.into_iter().map(|h| h.join().unwrap()).sum();
+    assert_eq!(total, bytes.iter().map(|&b| b as u64).sum::<u64>());
+}

@@ -128,12 +128,9 @@ def ExecPost (st : State) (res : Option (List Nat)) (r : core.result.Result Outc
 
 /-! ## Equation forms of the stack primitives -/
 
-theorem ok_post' {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) :
-    ∃ x, m = ok x ∧ p x := exists_ok_of_spec h
-
 theorem peek_ok (st : State) (i : Std.Usize) (v : Value) (h : st.len.val ≤ 64)
     (hv : (stk st)[i.val]? = some v) : peek st i = ok (.Ok v) := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (peek.spec st i)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (peek.spec st i)
   rw [hx]
   cases x with
   | Ok w => rw [hv] at hp; simp_all
@@ -144,7 +141,7 @@ theorem peek_ok (st : State) (i : Std.Usize) (v : Value) (h : st.len.val ≤ 64)
 
 theorem peek_none (st : State) (i : Std.Usize) (h : st.len.val ≤ 64)
     (hv : (stk st)[i.val]? = none) : peek st i = ok (.Err .StackUnderflow) := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (peek.spec st i)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (peek.spec st i)
   rw [hx]
   cases x with
   | Ok w => simp_all
@@ -153,7 +150,7 @@ theorem peek_none (st : State) (i : Std.Usize) (h : st.len.val ≤ 64)
 theorem push_ok (st : State) (v : Value) (h : st.len.val < 64) :
     ∃ s, push st v = ok (.Ok s) ∧ s.len.val = st.len.val + 1 ∧ frame s = frame st ∧
       stk s = v :: stk st := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (push.spec st v)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (push.spec st v)
   cases x with
   | Ok s => exact ⟨s, hx, hp.2.1, hp.2.2.2.1, hp.2.2.2.2⟩
   | Err e => simp at hp; omega
@@ -165,7 +162,7 @@ theorem pop_ok (st : State) (v : Value) (l : List Value) (h : st.len.val ≤ 64)
     (hs : stk st = v :: l) :
     ∃ s, pop st = ok (.Ok (s, v)) ∧ s.len.val = st.len.val - 1 ∧ frame s = frame st ∧
       stk s = l := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (pop.spec st)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (pop.spec st)
   cases x with
   | Ok p =>
     obtain ⟨s, w⟩ := p
@@ -181,7 +178,7 @@ theorem pop_ok (st : State) (v : Value) (l : List Value) (h : st.len.val ≤ 64)
 
 theorem pop_nil (st : State) (h : st.len.val ≤ 64) (hs : stk st = []) :
     ∃ e, pop st = ok (.Err e) := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (pop.spec st)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (pop.spec st)
   cases x with
   | Ok p =>
     obtain ⟨s, w⟩ := p
@@ -194,23 +191,16 @@ theorem poke_ok (st : State) (i : Std.Usize) (v : Value) (h : st.len.val ≤ 64)
     (hi : i.val < st.len.val) :
     ∃ s, poke st i v = ok (.Ok s) ∧ s.len = st.len ∧ frame s = frame st ∧
       stk s = (stk st).set i.val v := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (poke.spec st i v)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (poke.spec st i v)
   cases x with
   | Ok s => exact ⟨s, hx, hp.2.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2⟩
   | Err e => simp at hp; omega
 
 /-! ## Simplification of `?` -/
 
-@[simp] theorem branch_ok {T E : Type} (v : T) :
-    core.result.Result.Insts.CoreOpsTry.branch (core.result.Result.Ok v : core.result.Result T E)
-      = ok (.Continue v) := rfl
-@[simp] theorem branch_err {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry.branch (core.result.Result.Err e : core.result.Result T E)
-      = ok (.Break (.Err e)) := rfl
-@[simp] theorem from_residual_same {T E : Type} (e : E) :
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
-      (core.convert.FromSame E) (.Err e) = ok (.Err e) := by
-  simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+-- `branch_ok`, `branch_err`, `from_residual_same` are in `Proofs/Common/Basic.lean`, without
+-- the `simp` attribute (it would change `simp` in every crate); here they are `simp` lemmas.
+attribute [local simp] branch_ok branch_err from_residual_same
 @[simp] theorem proceed_eq (st : State) : proceed st = ok (.Ok (.Continue st)) := rfl
 
 /-! ## Generic stacks -/
@@ -244,7 +234,7 @@ theorem exec_const (expr : Slice Std.U8) (st : State) (code : Std.U8) (c : Std.U
     (hl : st.len.val ≤ 64) (hG : Generic st) :
     ∃ r, exec expr st code (.Const c) = ok r ∧
       ExecPost st (spec st.enc.address_size.val (.Const c) (vals st)) r := by
-  obtain ⟨x, hx, hp⟩ := ok_post' (push_generic.spec st c)
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec (push_generic.spec st c)
   have hlen := vals_length st hl
   cases x with
   | Ok s =>
@@ -471,8 +461,6 @@ theorem signed_for_generic (t : «Type») (g : Bool) (c : Std.U8) (h : t.encodin
 theorem width_cond (a n : Nat) : (8 * a ≤ n ∨ 64 ≤ n) ↔ W a ≤ n := by
   unfold W; split <;> omega
 
-theorem U64_size_eq : UScalar.size .U64 = 2^64 := by simp [UScalar.size, U64.size, U64.numBits]
-
 theorem sub_mod_W (a x y : Nat) (hy : y ≤ 2^(W a)) :
     (x + (2^64 - y)) % 2^(W a) = (x + 2^(W a) - y) % 2^(W a) := by
   have hp : 2^64 = 2^(W a) * 2^(64 - W a) := by
@@ -514,10 +502,6 @@ theorem arith_generic (code : Std.U8) (op : Bin) (hop : IsArith op) (a b : Value
     · simp only [show ¬ (8 * a.ty.size.val ≤ b.bits.val ∨ 64 ≤ b.bits.val) from
         fun h => hc ((width_cond _ _).mp h), hc, ite_false]
       exact Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.div_le_self _ _) ha)
-
-theorem not_val (x : Std.U64) : (~~~x).val = 2^64 - 1 - x.val := by
-  have : (~~~x).val = (~~~x.bv).toNat := rfl
-  rw [this, BitVec.toNat_not]; rfl
 
 theorem maskN_eq_mod (x a : Nat) (h : x < 2^64) : maskN x a = x % 2^(W a) := by
   unfold maskN W; split
@@ -700,22 +684,6 @@ theorem exec_of_unary (expr : Slice Std.U8) (st : State) (code : Std.U8) (op : O
       rfl
 
 /-! ## Comparisons -/
-
-theorem and_two_pow_ne_zero (b k : Nat) (hb : b < 2^(k+1)) :
-    (b &&& 2^k ≠ 0) ↔ 2^k ≤ b := by
-  rw [Nat.and_two_pow]
-  have key : b.testBit k = true ↔ 2^k ≤ b := by
-    constructor
-    · exact Nat.ge_two_pow_of_testBit
-    · intro h
-      rw [Nat.testBit_eq_decide_div_mod_eq]
-      have h2 : b / 2^k < 2 := by
-        rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos k)]
-        rw [Nat.pow_succ] at hb; omega
-      have h1 : 1 ≤ b / 2^k := (Nat.le_div_iff_mul_le (Nat.two_pow_pos k)).mpr (by simpa using h)
-      have : b / 2^k = 1 := by omega
-      simp [this]
-  cases h : b.testBit k <;> simp_all
 
 /-- Value of `sext` on a value that fits in its size. -/
 theorem sext_val (bits : Std.U64) (size : Std.U8) (hb : bits.val < 2^(W size.val)) :

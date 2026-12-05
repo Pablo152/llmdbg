@@ -3,6 +3,7 @@ Shared lemmas for the proofs about `core/ldb-expr` (namespace `ldb_core.ldb_expr
 instances and `?` specification `step*` needs, and the values of the constants the code does
 arithmetic with (Aeneas makes constants `@[irreducible]`).
 -/
+import Generated.LdbExpr
 import Proofs.LdbBytes.Read
 import Proofs.LdbBytes.Leb128
 

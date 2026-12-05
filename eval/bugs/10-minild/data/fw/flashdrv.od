@@ -1,0 +1,12 @@
+object flashdrv.o
+section .ramfunc.flash code   0x1a4 align=8
+section .data.flash    data   0x8   align=4
+
+symbol flash_erase   .ramfunc.flash 0x0   global func
+symbol flash_program .ramfunc.flash 0x9c  global func
+symbol flash_wait    .ramfunc.flash 0x170 local func
+symbol flash_state   .data.flash    0x0   local object
+
+reloc .ramfunc.flash 0x40  call flash_wait
+reloc .ramfunc.flash 0xe0  call flash_wait
+reloc .ramfunc.flash 0x10c abs32 flash_state

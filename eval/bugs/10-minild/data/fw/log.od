@@ -1,0 +1,13 @@
+object log.o
+section .text.log     code   0x214 align=4
+section .rodata.log   rodata 0x24  align=4
+section .bss.log      bss    0x200 align=4
+
+symbol log_printf   .text.log   0x0   global func
+symbol log_flush    .text.log   0x1a0 global func
+symbol log_levels   .rodata.log 0x0   local object
+symbol log_buffer   .bss.log    0x0   local object
+
+reloc .text.log 0x20  abs32 log_buffer
+reloc .text.log 0x60  abs32 log_levels
+reloc .text.log 0x1a8 call uart_write

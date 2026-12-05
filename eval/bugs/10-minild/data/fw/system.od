@@ -1,0 +1,13 @@
+object system.o
+section .text.system   code   0x11c align=4
+section .rodata.clocks rodata 0x40  align=4
+section .data.system   data   0x8   align=4
+
+symbol system_init       .text.system   0x0   global func
+symbol system_clock_hz   .text.system   0xd0  global func
+symbol pll_table         .rodata.clocks 0x0   local object
+symbol system_core_clock .data.system   0x0   global object
+
+reloc .text.system 0x30 abs32 pll_table
+reloc .text.system 0x58 abs32 system_core_clock
+reloc .text.system 0xd8 abs32 system_core_clock

@@ -143,14 +143,14 @@ theorem FrameSection.cie_program.spec (self : FrameSection) (cie : Cie) :
     FrameSection.cie_program self cie ⦃ (p : Program) => p.data.length ≤ self.data.length ⦄ := by
   unfold FrameSection.cie_program
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem FrameSection.fde_program.spec (self : FrameSection) (cie : Cie) (fde : Fde) :
     FrameSection.fde_program self cie fde ⦃ (p : Program) => p.data.length ≤ self.data.length ⦄ := by
   unfold FrameSection.fde_program
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- **`run_cie`**: whatever context it is given, it leaves one satisfying
 `CtxOk self.data.length` (it resets the context first). -/

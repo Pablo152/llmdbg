@@ -4,7 +4,7 @@ listed, and every declaration of the proof modules under `Proofs.LdbLine`, depen
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbLine.Total
+import Proofs.LdbLine
 
 -- Main results and L1, plain statements (Proofs/LdbLine/Total.lean)
 #assert_standard_axioms

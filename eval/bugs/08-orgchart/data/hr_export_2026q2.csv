@@ -1,0 +1,118 @@
+employee_id,name,title,department,location,manager_id,salary,hire_date
+1436,Eva Abbott,Software Engineer,Engineering,Remote,1411,134300.00,2012-07-26
+1588,Vera Abbott,Senior Software Engineer,Engineering,Lisbon,1531,108200.00,2018-02-18
+1485,Priya Alvarez,Senior Software Engineer,Engineering,Berlin,1411,109000.00,2012-08-18
+1345,Liam Bauer,Senior Software Engineer,Engineering,Toronto,1310,125000,2021-11-21
+1451,Victor Bauer,Senior Software Engineer,Engineering,Lisbon,1411,"112,900.00",2019-09-25
+1727,Yusuf Becker,Staff Software Engineer,Engineering,Berlin,1688,113200.00,2024-11-24
+1840,Leo Bianchi,Senior Software Engineer,Engineering,Toronto,1762,122500,2024-10-25
+1531,Olga Brandt,Engineering Manager,Engineering,Berlin,1379,139300,2020-09-14
+1271,Yusuf Brandt,Senior Software Engineer,Engineering,Austin,1215,137500,2022-04-04
+1676,Maya Chen,"Director, Infrastructure",Engineering,Austin,1054,174900.00,2013-11-26
+1571,Nadia Dahl,Staff Software Engineer,Engineering,Lisbon,1531,129200.00,2019-08-28
+1071,Julia Duarte,"Director, Platform",Engineering,Lisbon,1054,185700,2020-02-28
+1335,Ann Garcia,Software Engineer,Engineering,Toronto,1310,"115,300.00",2015-04-14
+1054,Dana Garcia,VP Engineering,Engineering,Lisbon,1016,272600.00,2009-11-26
+1411,Boris Greco,Engineering Manager,Engineering,Lisbon,1379,136700.00,2013-05-22
+1113,Ada Hansen,Staff Software Engineer,Engineering,Remote,1093,129100,2018-09-07
+1236,Amara Ito,Staff Software Engineer,Engineering,Toronto,1215,117700,2013-11-14
+1188,Zara Ito,Senior Software Engineer,Engineering,Remote,1093,114000,2019-02-27
+1494,Arjun Kim,Senior Software Engineer,Engineering,Berlin,1411,131000.00,2025-01-10
+1688,Karin Kim,SRE Manager,Engineering,Lisbon,1676,156600,2020-11-20
+1348,Sofia Kowalski,Staff Software Engineer,Engineering,Berlin,1310,"120,900.00",2014-06-10
+1817,Mila Larsen,Staff Software Engineer,Engineering,Austin,1762,126700.00,2013-09-03
+1160,Bianca Lindqvist,Software Engineer,Engineering,Lisbon,1093,"127,100.00",2023-05-06
+1332,Ines Lindqvist,Senior Software Engineer,Engineering,Austin,1310,"115,500.00",2022-04-16
+1379,Lena Lindqvist,"Director, Applications",Engineering,Remote,1054,181200.00,2017-06-13
+1781,Priya Lindqvist,Senior Software Engineer,Engineering,Remote,1762,108400.00,2014-09-15
+1141,Karin Moreau,Senior Software Engineer,Engineering,Austin,1093,112800.00,2018-05-27
+1652,Stefan Mueller,Staff Software Engineer,Engineering,Remote,1531,126500,2021-03-09
+1147,Arjun Nakamura,Software Engineer,Engineering,Toronto,1093,123600,2024-12-11
+1215,Kenji Nakamura,Engineering Manager,Engineering,Berlin,1071,136600,2011-05-24
+1093,Noah Olsen,Engineering Manager,Engineering,Lisbon,1071,141700,2024-05-03
+1695,Amara Park,Senior Software Engineer,Engineering,Berlin,1688,"132,000.00",2012-03-06
+1620,Sami Park,Software Engineer,Engineering,Berlin,1531,"123,600.00",2022-05-12
+1499,Carla Petrov,Senior Software Engineer,Engineering,Austin,1411,119400.00,2018-07-08
+1762,Liam Petrov,Security Manager,Engineering,Remote,1676,172400,2021-09-13
+1252,Lucia Rossi,Senior Software Engineer,Engineering,Berlin,1215,"118,900.00",2023-03-12
+1422,Rosa Rossi,Software Engineer,Engineering,Austin,1411,"130,400.00",2021-04-26
+1310,Sara Sato,Engineering Manager,Engineering,Lisbon,1071,147100,2010-02-27
+1747,Olga Schmidt,Software Engineer,Engineering,Lisbon,1688,134900,2016-05-12
+1241,Kenji Silva,Staff Software Engineer,Engineering,Lisbon,1215,134800.00,2018-03-09
+1560,Bianca Sorensen,Senior Software Engineer,Engineering,Lisbon,1531,"127,100.00",2024-07-04
+1693,Olga Tanaka,Software Engineer,Engineering,Lisbon,1688,117900,2020-06-06
+1329,Omar Tanaka,Staff Software Engineer,Engineering,Lisbon,1310,122300,2016-08-14
+1632,Ada Ueda,Software Engineer,Engineering,Berlin,1531,"126,300.00",2019-09-15
+1275,Ben Yilmaz,Software Engineer,Engineering,Lisbon,1215,"125,900.00",2013-10-02
+1203,Kai Zhang,Software Engineer,Engineering,Remote,1093,126500.00,2016-02-11
+1016,Lara Brandt,Chief Executive Officer,Executive,Austin,,"316,100.00",2011-02-01
+1042,Victor Hansen,Executive Assistant,Executive,Berlin,1016,"68,800.00",2020-05-25
+2317,Chloe Castillo,Accountant,Finance,Toronto,2251,87700.00,2013-12-03
+2251,Chen Dahl,Accounting Lead,Finance,Remote,2230,"138,500.00",2015-05-22
+2343,Eva Dahl,FP&A Director,Finance,Lisbon,2228,"173,400.00",2010-03-22
+2230,Olga Garcia,Controller,Finance,Remote,2228,"184,600.00",2013-10-25
+2228,Omar Ito,VP Finance,Finance,Remote,1016,228600,2017-09-03
+2394,Emil Kader,Accountant,Finance,Lisbon,2347,"87,700.00",2020-10-28
+2382,Sofia Petrov,Senior Accountant,Finance,Toronto,2347,89100,2021-01-25
+2283,Daniel Tanaka,Accountant,Finance,Toronto,2251,"81,200.00",2015-03-03
+2319,Fiona Ueda,Accountant,Finance,Lisbon,2251,86900,2019-11-11
+2347,Jonas Weber,FP&A Manager,Finance,Austin,2343,138900,2015-03-13
+2999,Deepa Abbott,Facilities Manager,Operations,Toronto,2976,148600,2021-10-07
+2965,Maya Andersen,VP Operations,Operations,Berlin,1016,227100,2022-01-13
+3201,Kai Duarte,Senior Operations Specialist,Operations,Lisbon,3107,88500.00,2013-05-18
+3047,Tomas Eriksen,Senior Operations Specialist,Operations,Berlin,2999,83100.00,2012-03-05
+3083,Maya Kowalski,IT Director,Operations,Remote,2965,210500.00,2024-07-23
+3210,Sara Kowalski,Senior Operations Specialist,Operations,Austin,3107,88800.00,2025-01-24
+3022,Yusuf Moreau,Senior Operations Specialist,Operations,Remote,2999,97400.00,2021-03-03
+3142,Ann Park,Senior Operations Specialist,Operations,Lisbon,3107,94800,2024-04-17
+3107,Igor Rossi,IT Manager,Operations,Remote,3083,141100.00,2022-05-04
+3170,Uma Torres,Senior Operations Specialist,Operations,Berlin,3107,92100.00,2009-12-14
+2976,Pedro Ueda,Facilities Director,Operations,Berlin,2965,197500,2020-06-17
+3076,Marco Zhang,Senior Operations Specialist,Operations,Austin,2999,88100,2018-07-24
+2529,Ben Dimitrov,HR Specialist,People,Remote,2451,86400.00,2019-10-01
+2543,Karin Fischer,HR Specialist,People,Austin,2531,"97,600.00",2020-03-24
+2495,Daniel Jansen,Senior HR Specialist,People,Toronto,2451,"94,400.00",2010-02-16
+2481,Marco Kader,Senior HR Specialist,People,Berlin,2451,91000.00,2013-08-01
+2578,Yusuf Kader,Senior HR Specialist,People,Toronto,2531,94400,2010-09-05
+2407,Marco Kowalski,VP People,People,Toronto,1016,"248,100.00",2012-04-07
+2531,Nils Moreau,Recruiting Manager,People,Lisbon,2430,"165,000.00",2013-10-02
+2615,Greta Okafor,Senior HR Specialist,People,Austin,2531,99600.00,2011-11-20
+2451,Vera Okafor,HR Business Partner Lead,People,Berlin,2430,170600,2021-03-05
+2430,Fiona Petrov,HR Director,People,Lisbon,2407,172000.00,2012-04-10
+2626,Elif Quist,HR Specialist,People,Lisbon,2531,"94,400.00",2010-09-27
+2729,Alan Abbott,Product Manager,Product,Toronto,2697,92700.00,2025-07-03
+2767,Ben Becker,Group Product Manager,Product,Lisbon,2666,"151,400.00",2013-02-25
+2800,Kai Chen,Senior Product Manager,Product,Remote,2767,94200,2011-10-01
+2723,Karin Duarte,Senior Product Manager,Product,Lisbon,2697,99400.00,2015-12-24
+2838,Rafael Fontaine,Senior Product Manager,Product,Remote,2767,"91,200.00",2024-11-19
+2666,Ben Hansen,"Director, Product Management",Product,Austin,2649,212900.00,2017-04-21
+2931,Igor Jansen,Senior Product Manager,Product,Lisbon,2910,85000,2012-05-02
+2910,Quinn Jansen,Design Manager,Product,Lisbon,2873,"146,400.00",2019-05-28
+2924,Uma Novak,Senior Product Manager,Product,Remote,2910,"87,600.00",2020-11-06
+2697,Karin Park,Group Product Manager,Product,Berlin,2666,168300.00,2018-07-02
+2803,Julia Petrov,Product Manager,Product,Austin,2767,98400.00,2020-03-17
+2873,Anil Sato,Design Director,Product,Remote,2649,"198,100.00",2015-05-19
+2720,Tomas Schmidt,Product Manager,Product,Toronto,2697,82600,2022-11-03
+2959,Ivy Sorensen,Senior Product Manager,Product,Austin,2910,102300,2022-05-17
+2934,Ada Tanaka,Product Manager,Product,Remote,2910,"85,000.00",2016-06-21
+2763,Maya Torres,Product Manager,Product,Lisbon,2697,"95,200.00",2025-12-18
+2649,Carla Weber,VP Product,Product,Berlin,1016,263100,2013-09-06
+2116,Jamal Andersen,Sales Manager,Sales,Lisbon,2081,160300.00,2019-10-05
+1884,Lena Bianchi,Sales Manager,Sales,Berlin,1881,"145,100.00",2018-10-21
+1894,Oscar Chen,Account Executive,Sales,Berlin,1884,"93,600.00",2009-12-18
+1927,Omar Costa,Account Executive,Sales,Lisbon,1884,100000,2024-09-03
+1973,Carla Dahl,Sales Manager,Sales,Berlin,1881,166800,2009-04-08
+2004,Uma Dimitrov,Account Executive,Sales,Austin,1973,103400.00,2021-06-28
+2038,Zara Duarte,Account Executive,Sales,Berlin,1973,"91,700.00",2020-05-21
+2201,Felix Eriksen,Senior Account Executive,Sales,Berlin,2116,91800,2022-05-11
+1845,Emil Fontaine,VP Sales,Sales,Berlin,1016,234000,2010-03-13
+1938,Eva Garcia,Senior Account Executive,Sales,Remote,1884,89800,2018-07-11
+2041,Hugo Garcia,Senior Account Executive,Sales,Remote,1973,100300,2018-08-21
+1881,Uma Garcia,Regional Sales Director,Sales,Berlin,1845,"195,900.00",2014-02-07
+2180,Tara Haddad,Account Executive,Sales,Remote,2116,96500.00,2015-12-23
+2047,Ivy Ito,Senior Account Executive,Sales,Berlin,1973,95800,2010-10-11
+2081,Ruth Kader,Regional Sales Director,Sales,Berlin,1845,"179,400.00",2010-08-17
+1963,Ben Moreau,Account Executive,Sales,Berlin,1884,"87,300.00",2009-05-26
+2127,Alan Novak,Account Executive,Sales,Lisbon,2116,"85,800.00",2016-12-24
+2124,Stefan Olsen,Senior Account Executive,Sales,Berlin,2116,82600,2016-10-09
+2147,Noah Sorensen,Senior Account Executive,Sales,Remote,2116,90100.00,2014-07-16

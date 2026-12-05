@@ -15,7 +15,10 @@ Tactics for proofs about Aeneas output, shared by every crate. See `docs/proof-g
   facts `step*` left behind `match r with …` become plain hypotheses for
   `scalar_tac`/`agrind`.
 * `case_result`, `finish_results`: close the goals left after a chain of `?`s by splitting
-  every `Result` local (most cases contradict the `ControlFlow` facts).
+  every `Result` local (most cases contradict the `ControlFlow` facts). `finish_auto`: try the
+  cheap closers first (`simp`, `scalar_tac`, `simp_all`), `finish_results` last.
+* `step_fast`: `step_auto` without `agrind` (large contexts, simple side conditions).
+* `step_split`: step and `split` one branch at a time (`match` on many literals).
 -/
 import Proofs.Common.Basic
 
@@ -131,3 +134,37 @@ macro "step_auto" : tactic =>
     | (case_pair; simp; (step* by agrind))
     | (simp only [ldb_core.ite_bind, Aeneas.Std.bind_ok, Aeneas.Std.bind_assoc];
        (step* by agrind))))))
+
+/-- `step_auto` with `step*`'s own side-condition solver instead of `agrind`: much faster on
+functions whose side conditions are small offsets (`p.len + 3 ≤ usize::MAX` with `p.len < 15`
+in `ldb-x86`'s decoder) but whose contexts are large (`agrind` spent most of the time in
+e-matching over the bit-vector facts of the field computations). Use `step_auto` where a fact
+sits behind `match r with …` and needs `agrind` to case-split it. -/
+macro "step_fast" : tactic =>
+  `(tactic| ((step*); all_goals (repeat' (first
+    | (case_pair; (try dsimp only); step*)
+    | (case_pair; simp; step*)
+    | (simp only [ldb_core.ite_bind, Aeneas.Std.bind_ok, Aeneas.Std.bind_assoc];
+       step*)))))
+
+/-- For functions that are a tree of `if`s and `match`es on literals (opcode tables written as
+code): step through binds and split the branches, one at a time, until every leaf is `ok`.
+`step*` alone stops at (or times out on) a `match` with many `u8` literal arms. Leaves whose
+postcondition is not `True` are left open. -/
+macro "step_split" : tactic =>
+  `(tactic| repeat' (first
+    | (simp only [Aeneas.Std.WP.spec_ok]; done)
+    | step
+    | split))
+
+/-- Close a goal left by `step_auto`/`resolve_branches`: try, in order, nothing, `simp`,
+arithmetic, `simp_all` (+ arithmetic), and splitting every `Result` (`finish_results`). Fails
+if none closes the goal. -/
+macro "finish_auto" : tactic =>
+  `(tactic| first
+    | done
+    | (simp at *; done)
+    | scalar_tac
+    | (simp_all; done)
+    | (simp_all <;> scalar_tac)
+    | ((repeat' case_result) <;> simp_all <;> scalar_tac))

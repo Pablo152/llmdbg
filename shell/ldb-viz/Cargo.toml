@@ -1,0 +1,18 @@
+[package]
+name = "ldb-viz"
+description = "Shell: the live viewer hub (session discovery, event folding, loopback HTTP with Server-Sent Events, the embedded page)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ldb-viz"
+path = "src/main.rs"
+
+# Standard library only (PRD decision D1), and no unsafe code: the workspace lints forbid it.
+# ldb-sys only for its existing safe wrappers of setsid and synchronous signal handling.
+[dependencies]
+ldb-sys = { path = "../ldb-sys" }
+
+[lints]
+workspace = true

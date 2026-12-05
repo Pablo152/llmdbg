@@ -1,0 +1,30 @@
+[package]
+name = "ldb-session"
+description = "Shell: the debug session behind ldbd (symbols, unwinding, commands, output under a budget, journal, protocol)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ldb-sys = { path = "../ldb-sys" }
+ldb-target = { path = "../ldb-target" }
+ldb-bytes = { path = "../../core/ldb-bytes" }
+ldb-elf = { path = "../../core/ldb-elf" }
+ldb-inflate = { path = "../../core/ldb-inflate" }
+ldb-dwarf = { path = "../../core/ldb-dwarf" }
+ldb-line = { path = "../../core/ldb-line" }
+ldb-cfi = { path = "../../core/ldb-cfi" }
+ldb-expr = { path = "../../core/ldb-expr" }
+ldb-x86 = { path = "../../core/ldb-x86" }
+ldb-unwind = { path = "../../core/ldb-unwind" }
+ldb-symbols = { path = "../../core/ldb-symbols" }
+ldb-scope = { path = "../../core/ldb-scope" }
+ldb-fmt = { path = "../../core/ldb-fmt" }
+ldb-cexpr = { path = "../../core/ldb-cexpr" }
+ldb-disasm = { path = "../../core/ldb-disasm" }
+ldb-probe = { path = "../../core/ldb-probe" }
+
+# Inherits the workspace lints, including `unsafe_code = "forbid"`: all unsafe code of the
+# shell lives in ldb-sys.
+[lints]
+workspace = true

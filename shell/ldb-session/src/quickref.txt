@@ -1,0 +1,39 @@
+ldb quick reference: enough to start debugging. docs/cli.md repeats it, then is reference material to consult only when needed.
+Run every ldb command as its own shell call; a daemon keeps the session. Between commands every thread is stopped.
+Answers fit a token budget (default 1500, --budget N); the last line is the status: [stopped e1 SIGSEGV in t1 | ...].
+Errors print `error:` and `fix:` (a command that helps), exit code 1. Quote expressions and $registers for the shell.
+
+START
+  ldb open ./prog -- arg1 arg2      load symbols; arguments after -- go to the program
+  ldb run --deadline 20             run to the first stop: crash, breakpoint, exit or deadline
+  ldb break walk | prog.c:29 | '*0x401136'   set before run (or any time); tbreak: once
+  ldb close                         end the session (kills the program)
+
+AT A STOP (the report already shows the signal, faulting operand and instruction, stack, new output)
+  ldb frame f1                      one frame: source lines around it, its variables
+  ldb locals | ldb args [--frame f1]
+  ldb print 'items[i]->next->key'   C/C++ expression in frame f0 (or --frame f1): a[i] *p &x
+                                    p->m.n (T *)0x4052a0 *p@4 sizeof(T) $rax; no calls
+                                    std::vector/array/deque/string v[i]; unique/shared_ptr, optional *p p->m
+  ldb print/x n | ldb print/r v     hexadecimal; raw (members of std:: containers)
+  ldb bt [--full] [--thread t2]     backtrace with arguments; ldb threads: every thread
+  ldb regs [--frame f1] | ldb mem '$rsp' 64 | ldb disas [addr|function] [N] | ldb info <addr|function>
+  ldb output                        the program's stdout and stderr
+
+RUN CONTROL (each takes --deadline S, default 30: keep it below your tool's timeout)
+  ldb continue [--signal none]      to the next stop; a crash signal is delivered unless none
+  ldb stepi [N] | ldb finish | ldb until prog.c:40 | ldb run --restart
+  ldb interrupt | ldb wait          stop or wait for a run started by another call
+  ldb breaks | ldb delete b1 | ldb kill
+  ldb experiment 'probe walk; if n > 3; capture it->key, n; bt 4; stop after 50 hits'
+      -> one run, one table, no break/continue/print chains; ldb experiment show x1.37: one hit
+
+CUT OUTPUT
+  `... 40 more frames not shown (~900 tokens): ldb more h3 (or all at once: --budget 2400)`
+      -> ldb more h3 for the next part, or repeat the command with --budget 2400
+  values elide with handles: `...+4#v1` (4 more), `{...#v2}` (deeper), `...cut#v3` -> ldb more v1
+
+IDS  threads t1, stops e1, breakpoints b1, frames f0 (valid at their stop; e2.t3.f1), handles h1 v1
+SESSION  ldb note "finding" (journal); after a context loss: ldb journal, ldb status
+NOT YET  source stepping (next/step), watchpoints, calls in expressions
+MORE  ldb help <command> (syntax); docs/cli.md sections 1-9 (output rules, every command, limits)

@@ -64,7 +64,8 @@ pub const __WALL: i32 = 0x4000_0000;
 // personality.
 pub const ADDR_NO_RANDOMIZE: u64 = 0x0040000;
 
-// sigprocmask.
+// sigprocmask / pthread_sigmask.
+pub const SIG_BLOCK: i32 = 0;
 pub const SIG_SETMASK: i32 = 2;
 
 /// Most iovec elements one call accepts.
@@ -116,3 +117,12 @@ pub const TRAP_BRANCH: i32 = 3;
 pub const TRAP_HWBKPT: i32 = 4;
 pub const SEGV_MAPERR: i32 = 1;
 pub const SEGV_ACCERR: i32 = 2;
+
+// mmap (<asm-generic/mman-common.h>, <linux/mman.h>).
+pub const PROT_READ: i32 = 0x1;
+pub const MAP_PRIVATE: i32 = 0x02;
+pub const MADV_NORMAL: i32 = 0;
+pub const MADV_RANDOM: i32 = 1;
+pub const MADV_SEQUENTIAL: i32 = 2;
+pub const MADV_WILLNEED: i32 = 3;
+pub const MADV_DONTNEED: i32 = 4;

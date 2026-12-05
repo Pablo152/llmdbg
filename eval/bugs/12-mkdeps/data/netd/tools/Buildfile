@@ -1,0 +1,12 @@
+# protoc reads messages.def; netctl talks to a running netd.
+protoc: protoc.o ../lib/libnet.a
+	$(CC) $(LDFLAGS) -o $@ $^
+
+protoc.o: protoc.c
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+
+netctl: netctl.o ../lib/libnet.a
+	$(CC) $(LDFLAGS) -o $@ $^
+
+netctl.o: netctl.c ../gen/messages.h
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@

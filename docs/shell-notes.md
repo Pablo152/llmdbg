@@ -8,8 +8,10 @@ of correctness is their tests; this file records the design those tests exercise
 
 | Crate | Contents | `unsafe` |
 | --- | --- | --- |
-| `shell/ldb-sys` | Hand-declared glibc symbols, `#[repr(C)]` kernel structs, safe wrappers returning `Result<_, Errno>` | yes: 26 blocks, the only crate allowed (own `[lints]`, does not inherit `unsafe_code = "forbid"`) |
+| `shell/ldb-sys` | Hand-declared glibc symbols, `#[repr(C)]` kernel structs, safe wrappers returning `Result<_, Errno>` | yes: 41 blocks and 2 `unsafe impl`, the only crate allowed (own `[lints]`, does not inherit `unsafe_code = "forbid"`) |
 | `shell/ldb-target` | ptrace backend for one Linux x86-64 process, all-stop | none (inherits the workspace lints) |
+| `shell/ldb-session` | The debug session behind `ldbd`: symbol index per module, unwinding, variables, commands, output under a budget, journal, protocol, client | none |
+| `shell/ldb` | The `ldb` and `ldbd` binaries (thin `main`s) and the end-to-end tests | none |
 
 `ldb-target` depends on `ldb-sys` and on the core crate `ldb-x86` (instruction length and
 call recognition for step-over-call); tests also use `ldb-elf` for symbol addresses.
@@ -28,7 +30,7 @@ Every wrapper is safe to call: requests that make the kernel write into our memo
 (`GETREGSET`, `GETSIGINFO`, `GETEVENTMSG`, `wait4`, `process_vm_readv`) always get a pointer
 to a correctly sized local or a Rust slice whose length bounds the transfer.
 
-### `unsafe` inventory (26 blocks, each with a `// SAFETY:` comment; clippy's
+### `unsafe` inventory (41 blocks and 2 `unsafe impl`, each with a `// SAFETY:` comment; clippy's
 `undocumented_unsafe_blocks` is `deny` in this crate)
 
 | Count | Purpose |
@@ -42,6 +44,9 @@ to a correctly sized local or a Rust slice whose length bounds the transfer.
 | 2 | `process_vm_readv`, `process_vm_writev` |
 | 1 | `fork` |
 | 9 | the child between `fork` and `execve`: `read` (go byte), `_exit`, `sigprocmask`, `signal` (reset dispositions), `personality` (ASLR), `chdir`, `dup2`, `execve`, and `write`+`_exit` of the error report |
+| 3 | the daemon: `setsid`, `pthread_sigmask` (`block_signals`), `sigwait` (`wait_signal`) |
+| 8 | `open_pty`: `grantpt`, `unlockpt`, `ptsname_r` and reading its result, `tcgetattr` and its result, `cfmakeraw`, `tcsetattr` |
+| 4 + 2 impls | `Mmap` (2026-12-05): `mmap(PROT_READ, MAP_PRIVATE)` of a whole file, the `&[u8]` view of the live mapping, `madvise` on a clamped page range, `munmap` on drop; `Send`/`Sync` (read-only, owned mapping) |
 
 ### Launch: fork, wait to be seized, exec
 
@@ -65,6 +70,15 @@ Linux accepts ptrace requests on a tracee only from the thread that attached it.
 `Target` therefore owns a dedicated tracer thread; every public method sends a closure to
 it over a channel and waits for the reply (bounded: deadline + 120 s for run calls, 120 s
 otherwise, after which the call fails with `TracerHung`). `Target` is `Send`.
+
+Both sides spin for 200 µs before blocking (2026-12-05, for experiments): the caller polls
+the reply channel, the tracer thread polls the job channel after each job. Waking a thread
+blocked on a channel cost 55 µs per round trip on the WSL2 development host (0.5 µs when
+both spin), more than the ptrace stop itself; a probe hit is one `resume_regs` call (the
+resume and the hit thread's registers in one job). `examples/hit_bench.rs` measures a hit:
+43 µs with a debug-register breakpoint, 87 µs with a software one, against 37 and 74 µs for
+the same cycle written directly in C (one stop, or two with the step over the original
+instruction). Idle, the threads block after 200 µs as before.
 
 The tracer thread waits with `waitpid(-1, __WALL | __WNOTHREAD | WNOHANG)`. `__WNOTHREAD`
 restricts the wait to children and tracees of the calling thread, so a target never reaps
@@ -211,7 +225,7 @@ missing. Every test body runs under a hard timeout (`common::with_timeout`). gdb
 oracle (D3) in `tests/gdb.rs` and skipped if absent. `LDB_STRESS_ITERS` and
 `LDB_REMOVE_ITERS` scale the stress tests; `LDB_STATS=1` prints engine counters.
 
-- `ldb-sys` (8): struct sizes and offsets (including `offsetof(struct user, u_debugreg)` by a
+- `ldb-sys` (11; 8 before the daemon changes below): struct sizes and offsets (including `offsetof(struct user, u_debugreg)` by a
   mirror struct); wait-status decoding; a live cross-check on a seized `true(1)` at its exec
   stop (exec event siginfo; `orig_rax == 59`; GETREGSET vs PEEKUSER for rip/rsp/eflags; cs/ss;
   default FCW 0x37f and MXCSR 0x1f80; XSAVE legacy area equals NT_PRFPREG; XMM and GPR write
@@ -232,7 +246,7 @@ oracle (D3) in `tests/gdb.rs` and skipped if absent. `LDB_STRESS_ITERS` and
   suppression; exec; fork and vfork with a breakpoint executed by the child; maps, auxv,
   exe, thread list; ASLR on/off; SIGKILL from outside while stopped and while running; cwd,
   environment and stdout redirection.
-- `tests/threads.rs` (18): 8 threads x 40 hits of one breakpoint, each hit exactly once and in
+- `tests/threads.rs` (19, with `interrupt_flag_ends_run`): 8 threads x 40 hits of one breakpoint, each hit exactly once and in
   order per thread; 16 threads, all stopped at every hit; thread storm with breakpoint
   (240 hits); 300x8 storm under 2 ms deadlines, every thread stopped at every stop; thread
   events (20 created, 20 exited); a thread blocked in `read()` during 20 hits; deadlines on
@@ -260,8 +274,8 @@ oracle (D3) in `tests/gdb.rs` and skipped if absent. `LDB_STRESS_ITERS` and
 - `exec` clears all breakpoints; re-inserting them (by symbol) is the caller's job.
 - No `PTRACE_O_TRACEEXIT`: a thread's exit is seen only once it is reaped. A thread exit that
   races with the process exit is reported before `Exited`.
-- Breakpoint conditions (F-21) are not evaluated here; the probe engine is to resume when a
-  condition is false.
+- Breakpoint conditions (F-21) are not evaluated here; experiments (`ldb-session`'s
+  `experiment.rs`, the `ldb-probe` engine) evaluate them and resume when false.
 - No syscall stops, no seccomp events, no 32-bit inferiors, no non-x86-64.
 - Hardware watchpoint length must be 1, 2, 4 or 8 and aligned; no range watchpoints.
 - A `resume` that cannot stop a thread within the grace period (a thread in uninterruptible
@@ -285,3 +299,571 @@ oracle (D3) in `tests/gdb.rs` and skipped if absent. `LDB_STRESS_ITERS` and
   before `Exited`). Bugs found by tests and fixed: double report of a breakpoint hit when an
   asynchronous signal arrived during its step-over; `resume` after an external SIGKILL of a
   stopped process failed with an I/O error instead of reporting `Killed`.
+
+## Changes for the daemon (2026-12-04)
+
+The session daemon (`shell/ldb-session`, `docs/cli.md`) needed four things from the two
+crates below it; all existing tests still pass, and each addition has its own test.
+
+`ldb-sys`:
+
+- `setsid()`: `ldbd` leaves the client's session and process group, so a terminal or a
+  tool harness ending the client's group does not signal it.
+- `block_signals(&[sig])` (`pthread_sigmask(SIG_BLOCK)`) and `wait_signal(&[sig])`
+  (`sigwait`, retried on `EINTR`): `ldbd` blocks SIGTERM/SIGINT/SIGHUP in `main` before any
+  thread exists (threads inherit the mask) and one thread takes them synchronously, so
+  shutdown (kill a launched inferior, detach an attached one, remove the socket) runs as
+  ordinary code, not in a signal handler. The child of `spawn_paused` already resets the
+  mask before `execve`, so the inferior starts with no signal blocked.
+- `open_pty()`: a pseudo-terminal pair in raw mode (no echo, no `\n` -> `\r\n`), master
+  non-blocking, both close-on-exec. The inferior's stdout and stderr are the slave, so its C
+  library line-buffers them as on a terminal (with a plain file, output printed just before
+  a crash stayed in a stdio buffer and was lost); a daemon thread copies the master to
+  `output.log`, and stop reports drain it first.
+- Tests: `block_and_wait_signal` (a signal blocked and sent to one thread is taken by
+  `wait_signal`; bad signal numbers are `EINVAL`), `setsid_reports_errors` (a process
+  group leader gets `EPERM`; the success path is checked by the daemon test that `ldbd`'s
+  session id is its pid), `pty_pair` (bytes pass unchanged, the master is non-blocking,
+  closing the slave makes the master fail with `EIO`).
+
+`ldb-target`:
+
+- `Target::interrupt_flag() -> Arc<AtomicBool>`: while the flag is set, run calls
+  (`resume`, `step`, `step_over_call`) end as if their deadline had passed (every thread
+  stopped, `DeadlineExpired`), within about a millisecond plus the stop grace. The engine
+  checks it in the two wait loops (`run_until_event`, `step_thread`) next to the deadline;
+  it never clears it, the owner does (the session clears it before marking itself busy, so
+  an `ldb interrupt` cannot be lost between the two). This is `ldb interrupt` and the
+  daemon's shutdown during a run. Test: `threads::interrupt_flag_ends_run` (a 60 s resume
+  on 4 spinning threads ends ~200 ms after the flag is set with every thread stopped; once
+  cleared, the next resume honours its own 300 ms deadline).
+
+## The daemon and the client (`ldb-session`, `ldb`)
+
+Design notes; the command reference and the output rules are in `docs/cli.md`.
+
+- **Locks.** The session (`Shared::sess`) and the target (`Shared::target`) are locked
+  separately. A control command marks the session busy under its lock, then takes the
+  target lock for its whole run and takes the session lock only briefly (to handle a
+  breakpoint hit or a library load). Read commands hold the session lock and only *try* the
+  target lock; while a run holds it they answer from the last stop's snapshot (every
+  thread's registers, backtraces computed at that stop). The target lock is never waited
+  for while the session lock is held, so the two cannot deadlock.
+- **Stops are snapshots.** Each stop records every thread's registers and, eagerly, the
+  event thread's backtrace (256 frames), so a concurrent `bt` during the next run has
+  something to show. Frame ids are scoped to their stop (`e7.t2.f3`).
+- **Internal breakpoints.** `_dl_debug_state` in the dynamic loader (found by its symbol)
+  stops the process at each library load: the module list is re-read from
+  `/proc/<pid>/maps` (a module is an offset-0 mapping with an executable mapping of the same
+  file inside its load range; other mappings of a file, such as a sanitizer reading it, are
+  ignored), pending breakpoints are resolved in the new modules, and the run continues
+  without a round trip. `finish` and `until` use temporary breakpoints checked against the
+  thread and its stack pointer, so recursion does not stop early.
+- **Symbols.** Each module's index is a file read in place (see "Symbol index: split
+  DWARF and the disk cache" below): units scanned in parallel with ldb-symbols, tables
+  sorted, encoded and cached by build ID, lookups done in place by ldb-symbols. Breakpoint addresses for
+  `file:line` and after a function's prologue come from ldb-scope; variables from ldb-scope,
+  ldb-expr and ldb-fmt (`vars.rs`). ldb-fmt's elision handles (`#H`) are replaced in the
+  output by session handles `#vN`, each remembering the module, unit and (for values not
+  in memory) the value's bytes, so `ldb more vN` can resume the rendering.
+- **Daemon lifetime.** The client starts `ldbd --session NAME` with its standard streams on
+  `daemon.log`; `ldbd` takes `flock` on `<dir>/lock` for its whole life (retrying for 2 s,
+  as a client checking for a stale socket holds it for an instant), so a crashed daemon's
+  lock is released by the kernel and the next client removes its socket under the lock and
+  starts a new daemon. A launched inferior dies with its daemon in any case
+  (`PTRACE_O_EXITKILL`).
+
+## Symbol index: split DWARF and the disk cache (2026-12-05)
+
+`shell/ldb-session`: `dwo.rs` (finding split units), `build.rs` (writing an index file),
+`cache.rs` (the file format and the cache directory), `index.rs` (queries, read in place);
+`ldb-sys` gained `Mmap`. ELF files (binaries, `.dwo`, `.dwp`) are mapped, not read.
+
+### Split DWARF
+
+- **Finding the units.** `build::plan` reads the root of every unit of `.debug_info` (the
+  first record of the ldb-symbols scan): a skeleton has `UF_NEEDS_DWO`, its `dwo_name`,
+  `comp_dir` and DWO id. A `<binary>.dwp` package is used for every DWO id its
+  `.debug_cu_index` lists (versions 2 and 5, parsed in the shell: `dwo::parse_dwp_index`);
+  otherwise the `.dwo` path is the name if absolute, else under the compilation directory
+  (relative to the binary's directory when the compilation directory is relative: GN and
+  Chromium record `.`), else in the binary's directory, else its file name there. Each
+  file found is opened (in parallel) and its split compile unit's DWO id (v5 header, or
+  `DW_AT_GNU_dwo_id`) must equal the skeleton's. Outcomes per skeleton: from a `.dwo`, from
+  the package, not found (paths tried), another DWO id, unreadable; `open` reports the
+  failures with up to two examples, and the code of those units keeps its ELF names and
+  line tables.
+- **Domains and virtual offsets.** Index records hold section offsets (DIEs, units,
+  strings) and every `.dwo` numbers its sections from 0, so each split unit (a whole
+  `.dwo`, or one CU's contributions inside a package, every package section sliced to the
+  contribution) gets a range of *virtual* offsets after the binary's own section and the
+  units before it: DIE `d` of domain `k` is `info_base[k] + d`, string `s` of a file's
+  `.debug_str.dwo` is `str_base[file] + s`. The scan runs on the domain's real sections
+  (`.dwo` info/abbrev/str/str_offsets/loc(lists)/rnglists, the binary's `.debug_addr`, and
+  the binary's `.debug_ranges` sliced from the skeleton's `DW_AT_GNU_ranges_base`, which
+  ldb-symbols and ldb-scope do not add themselves) and bases from
+  `UnitBases::with_skeleton`; its records are then moved to virtual offsets
+  (`build::relocate`). `SplitMap` maps back: `UnitIdx` builds a unit's `Resolver` over the
+  domain's sections in local offsets for ldb-scope and ldb-fmt (`vars.rs` converts DIE
+  offsets and ldb-fmt's `Unit`/`UnitOf` requests by the domain base), and
+  `SymIndex::name_bytes` resolves virtual name references through the mapped file. Split
+  compile units get their skeleton's `stmt_list`, `comp_dir` and base address, so line
+  tables (in the binary's `.debug_line`) and call-site files work unchanged.
+- **GNU DWARF 4 split units** carry `DW_AT_GNU_dwo_name` like their skeleton; ldb-symbols'
+  scan (2026-12-05) takes a unit for a skeleton only when it also has no children, so the
+  split unit of a `.dwo` file is walked (core test `gnu_split_unit_is_not_a_skeleton`).
+- **Pruning.** Each split unit (it repeats every header's declarations) keeps the code
+  ranges inside the binary's executable segments (copies the linker discarded have address
+  0), the functions with code, the variables with static addresses, and the
+  declarations, abstract instances and scopes those refer to (specification, origin,
+  scope, transitively); other declarations and types are dropped (no command looks them
+  up by name; values read types from the `.dwo` directly). d8 (symbol_level 2): 1.38 M
+  entities kept.
+- **Name hashes.** The core's `hash::entity_hashes` reads names through one
+  `NameSections`; split names live in many files, so `build::entity_hashes_with` repeats
+  its fold with a name resolver. A test checks it equals the core function on every
+  entity of a C++ program and of the test executable (Rust).
+- **Line-tables-only builds** (`-gmlt`, Chromium `symbol_level=1`, all the d8 builds found
+  on the host except the one built for this work): functions are named without namespaces
+  or classes; the shell qualifies them from the mangled ELF symbol at the function's entry
+  (`index::mangled_components`, plain nested names only), a qualified `break` falls back to
+  matching mangled symbol names, and `args`/`locals` say the unit has no variables.
+
+### The index file and the cache
+
+- **Layout** (`cache.rs`): a 4096-byte header (magic `LDBINDEX`, format = shell layout
+  version << 8 | ldb-symbols `FORMAT_VERSION`, file size, build ID, digest of the split
+  files, a directory of up to 32 tables {id, record size, offset, length, checksum}, FNV-1a
+  checksum of the header), then the tables, each on a 64-byte boundary: units,
+  unit ranges, entities, inlined calls, code ranges by address and by DIE, line
+  sequences, ELF symbols, names, type signatures (ldb-symbols' fixed-size codec, searched in
+  place by `ldb_symbols::lookup`), inlined copies by origin and template names (16-byte
+  shell records), split domains and files (paths, stamps, virtual bases), and the build
+  statistics as JSON.
+- **Key**: `<build ID>-f<format>-<digest>.idx` under `$LDB_INDEX_CACHE` (default
+  `$XDG_CACHE_HOME/llmdbg/index`, else `~/.cache/llmdbg/index`; `off` disables). The digest
+  covers each skeleton's DWO id and its `.dwo` path, size, mtime and inode (or the
+  package's), computed at every open by the plan (about 5 ms for d8's 1,627 skeletons), so a
+  rebuilt `.dwo` gives a new entry; older entries of the same build ID are removed when a
+  new one is written. A file without a build ID is indexed into an unlinked temporary file.
+- **Validation on open** (always): size, magic, format, header size, file size, header
+  checksum (any single-byte change of the header is detected), build ID, digest; each
+  table: known id, record size, 64-byte alignment, inside the file after the header, a whole
+  number of records, no duplicates, all present; the first and last record of each record
+  table must decode; split domains must name listed files. `LDB_INDEX_VERIFY=1` adds every
+  table's checksum and sort order (`ldb_symbols::lookup::is_sorted`), which reads the
+  whole file (about 1 s per GB) and so is not done by default (N-2). Lookups validate every
+  record they decode. A file that fails is removed and rebuilt; `open` notes it.
+- **Writing**: built into `.<name>.tmp.<pid>.<n>` in the cache directory, `fsync`ed, renamed
+  over the final name, under an exclusive `flock` of `<name>.lock`; a second builder of the
+  same entry waits on the lock and then loads the first one's file. A split `.dwo` read
+  later is checked against the indexed size/mtime/inode before it is mapped.
+- **Memory**: records are collected per thread and each thread sorts its own (runs);
+  tables are k-way merges of the runs written in place into the output (one thread per
+  table). Over `LDB_INDEX_MEM_MB` (default 2048) of held records, runs are written to
+  unlinked spill files and merged from their mappings; a test builds the same index with a
+  1-byte budget (every unit spilled) and compares every table byte for byte. Each `.dwo`
+  is mapped while it is scanned and unmapped after.
+
+### Measurements (2026-12-05, release build, 32 threads)
+
+The machine was shared with other agents (load average 4.8 to 11 during the runs, 19 GB,
+files in the page cache). "Cold" is the first open with an empty cache directory (index
+built and written); "warm" a new daemon opening the same binary. Peak RSS is `VmHWM` of
+`ldbd` after the open (it counts the mapped file pages the build touched).
+
+| Binary | Split units | Cold open | Peak RSS | Index file | Warm open | `break` name / `file:line` |
+| --- | --- | --- | --- | --- | --- | --- |
+| d8, symbol_level 2 (out/ldb-g2; 2.2 GB of .dwo) | 1627/1627 | 2.4-4.0 s | 2.1 GB | 1001 MB | 12-17 ms, 19 MB | 3 ms / 107 ms |
+| d8, symbol_level 1, DCHECKs (out/dck) | 1464/1464 | 1.8-2.6 s | 2.0 GB | 1038 MB | 10-16 ms, 12 MB | 16 ms / 19 ms |
+| d8, symbol_level 1, ASan (v8 out/asan) | 1441/1441 | 2.0-2.2 s | 1.9 GB | 1031 MB | 10-16 ms | 14 ms / 17 ms |
+| d8, chromium out/sbxdc | 1781/1781 | 1.8 s | 1.9 GB | 929 MB | 13-19 ms | 15 ms / 25 ms |
+| d8, chromium out/asan_d8 | 1709/1709 | 2.1 s | 2.0 GB | 1175 MB | 13-18 ms | 16 ms / 23 ms |
+| d8, chromium out/sbxd8 | 1760/1760 | 1.2 s | 1.2 GB | 641 MB | 13-18 ms | 11 ms / 20 ms |
+| d8, prebuilt ASan (3 builds; no .dwo shipped) | 0/1662-1715 (not found) | 0.3 s | 0.2 GB | 43-51 MB | 9-14 ms | 15 ms / 20-25 ms |
+| vmlinux.unstripped, mainline KASAN (1.2 GB) | none | 1.4 s | 1.0 GB | 671 MB | 18-24 ms, 175 MB | 3 ms / 47 ms |
+| vmlinux, 6.12 LTS KASAN (907 MB) | none | 2.6 s | 1.5 GB | 942 MB | 36-41 ms, 232 MB | 4 ms / 64 ms |
+
+At the d8 crash (`docs/examples/d8-crash.txt`): `run` to the crash 77 ms (symbol_level 2) and
+211 ms (dck); `bt` 3-4 ms (21 frames, 2.6 KB, about 850 tokens) on symbol_level 2 and 18
+ms on dck (where each frame's unit is checked for variables). PRD targets: N-1 (cold d8
+index under 60 s on 32 threads) met with a wide margin; N-2 (warm open under 1 s) met;
+N-3 (under 4 GB while indexing) met at about 2.1 GB, of which the mapped files are a
+part, with the spill path untriggered at the default budget.
+
+Eager or lazy loading of the split units: an index of the skeletons alone (the binary's
+own units; measured on the prebuilt d8 builds, whose `.dwo` files are absent) takes 0.3 s;
+scanning one split unit costs 35 ms of CPU on average (d8 symbol_level 2: 1,627 units,
+61.8 M DIEs in 1.8 s on 32 threads, 12.8 M unreferenced declarations and 3.1 M discarded
+code ranges pruned, 1.05 GB of records at the peak). Lazy loading would make the first
+`bt` pay 35 ms per frame's unit and a name lookup (`break v8::...`) needs every unit's
+names anyway; with the cache, the eager parallel build is paid once per build ID, so it
+was chosen.
+
+### Tests
+
+- `ldb-sys`: `mmap_reads_the_file_and_unmaps_on_drop`, `mmap_empty_missing_and_unlinked`,
+  `mmap_shared_between_threads`.
+- `ldb-session` unit: header round trip, every header byte flipped (3 patterns) refused,
+  directories with a valid checksum but bad entries refused, hashes; `.dwo` candidate
+  paths; package indexes (v5, v2, empty, truncated); mangled names.
+- `ldb-session/tests/index_cache.rs` (g++): shell name hashes equal core hashes; a cached
+  index answers exactly as a freshly built one (names, addresses, lines, inline chains,
+  file:line) and builds are deterministic; every header byte corrupted refused, truncation,
+  a broken record, a corrupt entry rebuilt; another binary's build ID refused; a rewritten
+  `.dwo` gives a new entry and the old one is removed; 8 concurrent builders end with one
+  file and no temporary files; a spilled build writes the same tables.
+- `ldb/tests/split.rs` (gcc, clang, gdb, dwp, llvm-dwp): eight builds (gcc and clang, -O0
+  and -O2, DWARF 4 and 5, `-gdwarf64`, GNU `dwp` and `llvm-dwp` packages): `open`
+  resolution; stop pc, frames, arguments, `args`, main's `locals` and `print` against gdb
+  (values against gdb on the same program built without `-gsplit-dwarf`: gdb 17 reads
+  clang's split DWARF 5 location lists as `<optimized out>`); `break func` and `break
+  file:line` stop pcs against gdb; C++ qualified names and `this`; a missing and a
+  mismatched `.dwo` reported.
+- `ldb/tests/transcripts.rs` `d8_crash_transcript`: gated by `LDB_D8`; with
+  `LDB_WRITE_TRANSCRIPTS=1` writes `docs/examples/d8-crash.txt`:
+  `LDB_D8=/path/to/out/<dir>/d8 LDB_WRITE_TRANSCRIPTS=1 cargo test --release -p ldb --test transcripts d8`.
+
+## The live viewer's daemon side (2026-12-05)
+
+PRD section 5.8 (F-80 to F-84, F-87); wire format, snapshot schema and the hub handshake in
+`docs/viz-protocol.md` (normative for both sides); the hub itself is `shell/ldb-viz`.
+
+- **Modules.** `observe.rs`: the event bus (`Obs`, a cheap handle kept in `Session` for
+  the hooks and in the daemon's connection handlers), `observe.sock`, `events.jsonl`, the
+  output and heartbeat ticker, and the hooks (`sync`, `on_busy`, `on_run_start`,
+  `on_run_exit`, `on_process_gone`, `on_stop`, `on_note`). `snapshot.rs`: the snapshot
+  builder. `inspect.rs`: pointer annotation (`Annotator`, `annotate`), the faulting
+  operand (`fault`) and system calls (`syscall`), shared by the stop report and the
+  snapshot and meant for more CLI use. `viz.rs`: `ldb viz` in the client.
+- **Hook points** (one line each): `daemon::handle` (`arrival` first, `command.start`
+  before the command, `command.end` and `after_answer` after the answer is written),
+  `commands::finish` (`sync`: state, breakpoint table, module list and new program output,
+  each published only when it changed), `commands::control` (`on_busy`), `cmd_note`,
+  `exec::new_process`, `exec::process_gone`, `exec::record_stop`, `exec::sync_process`.
+  `Response` carries `cut` (the renderer counts cuts in `Handles::cuts`).
+- **Publishing never waits.** `Obs::emit` serialises the event once, then under the bus
+  lock appends it to the ring (4,096 events, 64 MiB), writes it to `events.jsonl` (a
+  regular-file append; capped at 64 MiB, then one `capped` line and nothing more) and
+  pushes it onto each subscriber's queue. A queue that would pass 1,000 events or 4 MiB
+  drops its subscriber (`shutdown` of the socket). Each subscriber has a writer thread that
+  writes with non-blocking writes, backing off up to 50 ms while the socket is full, and
+  never takes the bus lock while writing. After the subscription line nothing is read from
+  the socket. Lock order: session, then bus, then a subscriber's queue; the bus lock is
+  never held while waiting for anything else.
+- **Snapshots.** Built only while a subscriber is connected, by the thread that has just
+  written a command's answer (or by a new subscription), for the current stop if it has
+  none yet, and only when no control command runs (the target lock is only tried). The
+  builder holds the session lock, polls an arrival counter that `daemon::handle` bumps
+  before reading each request, and gives up between steps when it changes; the stop keeps
+  its "no snapshot" mark and the build is tried again after the next answer. Phase 1
+  computes the backtraces (cached in the stop, as `bt` would); phase 2 reads registers,
+  stack words, code, source and variables through one page cache (`LiveMem`) and one
+  annotation cache. Nothing in it writes to the process, resumes it or touches
+  breakpoints; value handles are stripped instead of registered, so a watched session
+  answers the agent exactly as an unwatched one. Building one takes 1 to 4 ms for the
+  examples (`ms` in the snapshot), 17 to 38 KB of JSON.
+- **Frame 0 has one name.** `Session::describe_stop_pc` names a stopped thread's pc with
+  the inline-level rule of `display_frames` (gdb's: an inlined call starting exactly at the
+  pc is not entered yet, unless a breakpoint of this stop names it; `keep_names` gives
+  those). The stop headline (every kind, not only breakpoints), `regs`, `threads`, the
+  deadline report's thread list, the `stop` event and the snapshot use it; `info` and
+  `mem` still describe addresses as such. Before, `regs` at the inventory example's
+  breakpoint on `restock` said `hash [inlined in main] (inventory.c:21)` while the report
+  said `restock [inlined in main] (inventory.c:49)`.
+- **Fault line.** For SIGSEGV and SIGBUS, `inspect::fault` decodes the instruction at the
+  pc with ldb-x86 (`memory_operand`, `mem_access`), evaluates base + index * scale + disp
+  (RIP-relative, 32-bit addressing, FS/GS bases) with frame 0's registers, and also knows
+  the implicit stack and string operands (push/call write `[rsp-0x8]`, pop/ret read
+  `[rsp]`, `stos`/`lods`/`movs`) and `moffs`. A pc outside executable memory is an
+  `execute` fault at the pc. The crash report prints it as its second line.
+- **Test hooks** (environment of the daemon, for tests only):
+  `LDB_VIZ_SNAPSHOT_DELAY_MS` (a slow build that still gives up when a command arrives),
+  `LDB_VIZ_RING_EVENTS`, `LDB_VIZ_QUEUE_EVENTS`, `LDB_VIZ_FILE_CAP` (smaller limits).
+- **Tests.** `ldb/tests/observe.rs`: every event type and every snapshot part checked
+  against the field tables of `docs/viz-protocol.md` (parsed from the document), with our
+  parser and Python's, also over the recorded fixtures; replay from `since` and resync
+  after the ring overflows; a lagging subscriber dropped and reconnecting; command latency
+  with and without a subscriber that never reads (`LDB_VIZ_LATENCY_ROUNDS=20` for a
+  longer run); snapshots need a subscriber and leave the target unchanged (CLI views,
+  `/proc` thread states and context-switch counts compared before and after);
+  abandonment; bytes written to `observe.sock` ignored; the file cap; the snapshot at the
+  inventory crash equal to `regs`, `regs --frame f2`, `bt --full`, `mem $rsp 256`,
+  `locals`, `args`, `disas` and the crash report; frame 0 named alike by the report, `bt`,
+  `regs`, `threads`, the snapshot and gdb; `ldb viz` against a stand-in hub that follows
+  the handshake. `LDB_WRITE_VIZ_FIXTURES=1 cargo test -p ldb --test observe fixtures`
+  rewrites `docs/examples/viz/{crash,hang}-triage.events.jsonl`.
+
+## The live viewer's hub (`ldb-viz`, 2026-12-05)
+
+The hub half of PRD section 5.8 (F-85 to F-88): one process per user and base directory
+that finds every session, folds its events (`docs/viz-protocol.md`) into state, and serves
+a read-only page over loopback HTTP with one Server-Sent Events stream. Standard library
+only and no `unsafe` (workspace lint); `ldb-sys` is used only for its existing `setsid`,
+`block_signals` and `wait_signal` wrappers. Modules: `base` (base directory as `ldb`
+resolves it, tokens, private files), `json`, `fold`, `hub`, `source`, `http`, `server`,
+`fixture`; the page is `shell/ldb-viz/ui/index.html`, embedded with `include_str!`.
+
+- **Discovery and subscribers.** Once a second the hub lists `<base>/*/` (valid session
+  names only). A directory with an `observe.sock` that accepts gets one subscriber thread:
+  the first time, the hub folds that directory's `events.jsonl` first (so commands from
+  before the hub started are there), then sends the one subscription line
+  `{"v":1,"since":N,"daemon":"<id>"}` with the last `seq` and daemon id it folded, and reads
+  lines (up to 4 MiB each; the protocol promises 1 MiB). When the stream ends the thread
+  reconnects at once (a daemon drops a subscriber that fell behind); if the socket no
+  longer accepts, the session is closed. On a `resync` the hub folds the gap from
+  `events.jsonl` before the resync's copies, so a hub that fell behind loses nothing unless
+  the file is capped. A directory without a live daemon whose `events.jsonl` was not read
+  is folded from it as history (closed). Nothing but the subscription line is ever written
+  to a daemon socket (a test counts the bytes the fake daemon receives afterwards: 0).
+- **Sessions.** One entry per daemon life, `"<name>~<daemon>"`: a restarted daemon is a
+  new entry and the old one stays listed, closed. Events are folded at most once (`seq`
+  per life; `seq` 0 marks `hello`, `resync`, `heartbeat`, `capped`); after a `resync` the
+  copies with older `seq` are folded too (all idempotent). A `state: closed` ends a life.
+- **Folded state.** Per session: header (hello, latest state and heartbeat, status
+  live/reconnecting/closed, source live/history/replay, counts), runs (start and end
+  data), every stop (up to 10,000) with the command that produced it (the `busy` control
+  command of the latest state, else the newest running one), the last 2,000 commands
+  (start and end data; each knows the stop it was issued at and the stops it produced),
+  the last 50 snapshots (stored as their JSON text), breakpoints, modules, the last 2,000
+  output events, the last 500 notes. Two trees as data: the execution tree (before any
+  run, then runs, their stops, `via` command and the commands issued at each stop; in
+  `/state`; a stop's command is the `command` its `stop` event names, inferred only for
+  recordings made before that field) and the explored paths (every unwound thread's backtrace of every stop with a
+  snapshot, frames below `main` left out, merged outermost-first by function, place and
+  inline flag, with counts, the lines seen and the stops ending there; a backtrace cut by
+  the frame limit hangs under a `...` node). Paths are updated when a snapshot arrives, so
+  they keep counting stops whose snapshots were evicted.
+- **Browser messages.** Each change produces messages (`session`, `run`, `stop`,
+  `command`, `snapshot`, `paths`, `breakpoints`, `modules`, `output`, `note`, and `replay`
+  in fixture mode), each `{"s": session id, ...}`. They get the hub's own sequence number
+  and are kept, already framed as SSE text (`id:`, `event:`, `data:`), in a ring of 8,192
+  frames or 48 MiB. A stream starts with `retry: 1000` and `hello {hub, seq, resume}`
+  (no id); then, if `Last-Event-ID` (or `?since=`, which the page uses when it reconnects
+  by itself) is still in the ring, the frames after it, else one `reset` frame with every
+  session in full (no snapshots but the newest per session) whose id is the current
+  sequence. The page also compares `hello.hub` (a random instance id) so that ids from a
+  restarted hub are not taken for its own.
+- **Slow browsers.** A stream is a cursor into the ring: its connection thread copies at
+  most 512 frames or 2 MiB under the hub lock, then writes them without it, with a 10 s
+  write timeout. Intake (subscriber threads) only appends to the ring and wakes the
+  streams, so it never waits for a browser. A stream whose cursor falls out of the ring is
+  closed; the browser reconnects and gets the missed frames or a `reset`. A test publishes
+  80 MB of snapshots with a client that never reads: the hub keeps ingesting (all 800
+  events folded in about 0.4 s), a reading client gets every snapshot, and the stuck one
+  is closed after about 3 MB.
+- **HTTP.** HTTP/1.1, one request per connection (`Connection: close`), a thread per
+  connection, at most 64 at once (503 beyond). The head must arrive whole within 5 s
+  (408; a slowloris sending a byte at a time is cut at the deadline) and within 8 KiB and
+  64 header lines (431); malformed request lines, absolute or `*` targets, bad
+  percent-encoding, folded or control-character headers, two `Host` headers, or any body
+  (`Content-Length` other than 0, `Transfer-Encoding`) get 400. Then, in order: `Host`
+  must be `127.0.0.1:<port>` or `localhost:<port>` (else 403, against DNS rebinding);
+  the method must be `GET` (else 405 with `Allow: GET`; `HEAD` included); the token
+  (128 bits from `/dev/urandom`, 32 hex digits, compared in constant time) must come in
+  `?token=` or in the cookie `ldbviz_<port>` (else 403). A token in the URL sets that
+  cookie (`Path=/; HttpOnly; SameSite=Strict`); the page then removes the token from the
+  address bar with `history.replaceState`. Routes: `/` (the page; `?fixture=` only with
+  `--fixture`), `/api/v1/sessions`, `/api/v1/sessions/{id}/state`,
+  `/api/v1/sessions/{id}/snapshots/{event}`, `/api/v1/stream`, `/api/v1/fixtures`
+  (fixture mode); anything else 404. Every response has `X-Content-Type-Options:
+  nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, same-origin
+  CORP/COOP, `Cache-Control: no-store`, no CORS header, and a CSP: the page gets
+  `default-src 'none'; script-src 'nonce-N'; style-src 'nonce-N'; connect-src 'self';
+  img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+  with a fresh nonce per response, everything else `default-src 'none'`. The listener is
+  bound to 127.0.0.1 only (V4).
+- **Read-only (F-88).** No route has an effect outside the hub's own memory; the crate has
+  no code path that writes to a daemon socket after the subscription line, no command
+  socket and no way to request a read (V2).
+- **The page.** One file, system font stacks, no network requests (the CSP would block
+  them anyway). It keeps a model of the hub's state, applies the messages, and re-renders
+  on the next animation frame, replacing an element's HTML only when it changed (so
+  scrolling and text selection survive heartbeats); clicks are handled by delegation.
+  EventSource reconnects by itself; when it gives up (403 after a hub restart, or the hub
+  is gone) the page retries every 2 s with `?since=` and says why in the connection
+  indicator. Older snapshots are fetched from `/snapshots/{event}` when a history chip is
+  clicked. The panes follow the snapshot's `focus` thread and frame 0 (registers, with
+  frame-0 changes highlighted and unknown values marked; code with the pc, breakpoints,
+  fault and system-call lines, bytes and the instruction text (length and flow class for
+  snapshots without text); source
+  of the thread's selected frame, i.e. the nearest frame with source, saying so; stack
+  words with frame bands and return addresses; backtrace with thread chips and unwind
+  badges, heuristics highlighted; variables of the chosen frame or the nearest frame with
+  source). Keys: left and right step through stops, `l` returns to live.
+- **Fixture mode.** `ldb-viz --fixture FILE` (repeatable; name = file name without
+  `.events.jsonl`) serves `/?fixture=NAME[,NAME]&speed=S` (`S`: a factor, or `max`). The
+  page's stream asks for the same; the hub gives that stream a private hub fed by a replay
+  thread per recording (pauses scaled by `S`, at most 2 s), so every viewer sees the whole
+  replay from the start and live sessions are not mixed in. A dev hub takes no lock and
+  writes no `hub.json`.
+- **Handshake (`docs/viz-protocol.md` section 7).** `flock` on `<base>/hub.lock` (0600)
+  for the hub's life; if held, the hub prints the running hub's URL and exits with code 3
+  without touching `hub.json`. Once listening it writes `hub.json` (0600, via
+  `hub.json.tmp` and `rename`) with `v`, `pid`, `port`, `token`, `url`, `started`, and
+  prints the URL. Default port 47070 if free, else any free port (`--port N` insists on N).
+  SIGTERM and SIGINT (and SIGHUP when run from a terminal) are taken by a `sigwait` thread
+  and end the hub cleanly, removing `hub.json` if it still names this pid. Started without
+  a terminal (as `ldb viz` does) it ignores SIGHUP and, before anything else, calls
+  `setsid`, as `ldbd` does: `ldb viz` starts it in its own process group (2026-12-05: no
+  longer a new one, which made `setsid` fail with EPERM; the protocol document said both),
+  so it leads its own session without a controlling terminal. `hub.log`, which receives the
+  printed URL with its token, is created (or made) mode 0600 by `ldb viz`.
+- **Tests.** Unit: the HTTP reader (malformed requests, too many or too large headers,
+  bodies, a request split over writes, a slowloris cut at the deadline, a silent client),
+  routing (405 for every non-GET method on every route, 403 without or with a wrong token
+  or with a foreign `Host`, 404, the cookie and the CSP nonce), SSE framing, ring resume,
+  reset and lag. `tests/hub.rs` runs the hub in-process against a temporary base
+  directory with fake daemons that follow the protocol (replay, resync with copies,
+  `events.jsonl`): discovery and folding, the trees, the stream (reset, live, resume with
+  `Last-Event-ID` and `since`, an unknown id), closed and crashed daemons, history from
+  `events.jsonl`, a new daemon life, reconnecting with `since` and `daemon`, a resync gap
+  filled from the file, history limits, the client that never reads, the HTTP checks over
+  real sockets (also 408, 431, 503), fixture mode, the recorded streams, and the binary
+  (handshake file and modes, exit code 3, clean exit on SIGTERM). `tests/browser.rs`
+  loads each recording (`docs/examples/viz`, else `tests/fixtures/hand-*.events.jsonl`)
+  in headless Chromium driven over `--remote-debugging-pipe`, checks the DOM against the
+  recording, clicks through history and the tabs, fails on any JavaScript exception, and
+  saves a screenshot per recording:
+  `LDB_VIZ_BROWSER=1 LDB_VIZ_SHOTS=DIR cargo test -p ldb-viz --test browser -- --nocapture`
+  (`LDB_VIZ_CHROMIUM` overrides `/usr/sbin/chromium-browser`).
+
+## Expressions, disassembly and the operator's quick reference (2026-12-05)
+
+Three core crates wired into the session (`shell/ldb-session`): ldb-cexpr (`print
+<expression>`), ldb-disasm (`disas`, the viewer's code text, the crash report's fault
+operand and instruction) and, through ldb-fmt, ldb-cxx (C++ standard-library containers).
+
+- **`print <expression>`** (`pexpr.rs`). A plain name (C identifier or `ns::name`) without
+  a format is printed by the old path, byte for byte (the frame's variables, then a
+  global); anything else, and a name that is no variable (enumerator, function, member of
+  `this`), is compiled by ldb-cexpr in the frame's unit (`vars::frame_scope`, shared with
+  `args`/`locals`). Identifier requests are answered as `print <name>` finds names (the
+  scope's variables innermost first, then `lookup_variable` in every loaded module, then
+  `lookup_function`); types by name from the symbol index (`SymIndex::lookup_type`:
+  `CLASS_TYPE` entities by qualified name or suffix, definitions first; a declaration is
+  completed by the qualified name of its entity); unit requests by `vars::unit_for`, the
+  rule `render_root` uses. Evaluation answers identifiers with their location
+  (`vars::locate_var`: the same ldb-expr run as `args`), memory through `LiveMem` (the
+  readable prefix), registers from the selected frame's unwound registers (eflags and the
+  segment bases from the thread). Results with a DWARF type go through `render_root` (so
+  budgets, `#vN` handles and containers behave as for names); computed ones are written by
+  `show::text`. Type references are section offsets of one DWARF domain (an ELF file or a
+  split unit's file): a global of another module or split file restarts the compilation in
+  that global's unit (at most 3 times); then the frame's locals are out of reach and an
+  expression naming both is refused with a message saying so. A frame without DWARF
+  compiles in the first compile unit of its module (else of the program). `print/x` prints
+  integer, pointer, boolean and character results in hex from the value's bytes; `print/r`
+  sets `Config::containers = false`. Errors: ldb-cexpr's `show::message`, the expression
+  with a caret under the offending part (the member name for `NoMember`) and a `fix:` per
+  error kind.
+- **Containers.** Nothing to wire for `print`, `args`, `locals`: ldb-fmt drives ldb-cxx.
+  In backtraces (`Style::Compact`, depth 1) a reference parameter used the only level
+  (`v=@0x..: {...}`); `vars::render` now adds a level when the variable's type is a
+  reference (through typedefs and qualifiers), so `total<int>(v=@0x7fffffffd920:
+  std::vector of length 3, capacity 3 = {...})` shows the elements, as gdb's backtrace
+  does.
+- **Disassembly** (`inspect::insn_text`, one function for `disas`, `stepi`'s next
+  instruction, the snapshot's code `text` and the crash report). ldb-disasm's text with
+  runs of spaces collapsed (objdump pads the mnemonic: up to 6 bytes a line), then
+  ` <sym+off>` after a direct branch target or a RIP-relative address. `disas` lines are
+  `0x401244 <+0x11> mov eax,DWORD PTR [rbp-0x4]` (the function named on its first line).
+  The bytes, length and flow columns were dropped from the text (they stay in JSON):
+  measured on 16 instructions of `target_fn`, `main` and `walk` (gcc -O0), the lines take
+  601, 665 and 655 bytes with mnemonics, against 810, 887 and 775 for the old
+  bytes/length/flow lines, and 796, 947 and 853 had the bytes column been kept; the
+  mnemonic says what the flow class said. `disas` without an address starts 4
+  instructions before the pc (`inspect::before_pc`, shared with the snapshot).
+- **Fault operand.** `inspect::fault` now takes the memory operand from ldb-disasm's
+  structured `Operand` instead of ldb-x86's `memory_operand`: it has the access size
+  (`DWORD PTR [rax+0x18]`), names every register class (APX r16-r31, VSIB indexes), applies
+  EVEX compressed displacements (ldb-x86 marked those uncomputable) and gives `moffs` and
+  string operands; with two memory operands (`movs`, `cmps`) the inaccessible one is named.
+  Implicit stack operands (push, call, pop, ret, leave) still come from the shell's table.
+  The crash report adds `insn: <text>` (also for SIGILL and SIGFPE); the fault JSON has
+  `insn_text`. The stop report, the `stop` event and the snapshot share `inspect::fault`.
+- **Continuations.** The cut line is the last line before the status line and names the
+  budget that would have shown everything (`... (or all at once: --budget 4800)`; JSON
+  `more.budget_all`, computed for the format asked for: estimate + 10% + 50 tokens, rounded
+  up to 100). Value elisions get an `elided:` note naming `ldb more vN` for each handle
+  (up to four) instead of a generic legend. Stop reports end with a `next:` line per stop
+  kind (crash, breakpoint, step, finish/until, exit, deadline, attach) that names the
+  innermost frame with source; `open` names `run`, `break` and `help`.
+- **Quick reference** (`src/quickref.txt`): `ldb help` prints it; `docs/cli.md` opens with
+  it verbatim; a unit test checks both, the size (994 tokens for the section, 886 for
+  `ldb help`, by bytes/3) and that every `ldb <word>` in it is a command.
+
+### Tests (2026-12-05)
+
+- `ldb/tests/print.rs`: 44 expressions at `add`, `target_fn` and `main` (`--frame`)
+  against gdb's `print` for the gcc and clang -O0 builds; names printed as before, errors
+  with caret and fix, `/x`, `/r`; `std::vector` in the stop report, `bt`, `args`, `locals`
+  and `print` against gdb's printers; the cut line and its budget; `next:` lines.
+- `ldb/tests/disas.rs`: every instruction of 8 functions of each build equal to `objdump
+  -d -M intel` (normalised: annotations, `0x`, spaces), branch and RIP symbols equal to
+  objdump's (PLT calls excepted); the crash report's `insn:` equal to objdump's
+  instruction at the pc and holding the fault operand; `disas` at a stop starting before
+  the pc.
+- `ldb/tests/observe.rs`: snapshot code `text` equal to `disas`, the fault's `insn_text`
+  equal to the text at the pc and to the report's `insn:` line, `hub.log` mode 0600, the
+  hub not made a process group leader. `ldb-viz/tests/hub.rs`: the hub binary leads its
+  own session; a stop is attributed to the command it names.
+- Flaky `discovers_folds_and_serves_a_session` (ldb-viz): the hub folds `events.jsonl`
+  in the scan thread, then a subscriber thread sends the subscription line; the test waited
+  for the folded `seq` only, which the file alone reaches, then asserted the line had
+  arrived (1 failure in 30 runs of the test alone, and 1 in 20 runs of the whole hub
+  suite, with 64 busy loops on 32 cores). The test now also waits for the subscription
+  line. Under the same load `http_checks_over_the_wire` failed in 5 to 6 of 20 suite runs:
+  the connections of its earlier requests still held their slots (the polite close drains
+  them for a moment) when the 6 idle connections of the connection-limit check arrived,
+  so some idle ones got the 503 and the probe found a free slot. It now waits for no
+  connection, then for the 6 idle ones to hold every slot (`Running::server` exposes the
+  server's connection count). The whole suite then passed 30 of 30 runs under that load.
+
+## Experiments (`ldb experiment`, 2026-12-05)
+
+`shell/ldb-session/src/experiment.rs` drives the `ldb-probe` engine (core) against the live
+process; `docs/cli.md` ("Experiments") is the operator's view.
+
+- **One loop in the daemon.** The command holds the target for the whole run (a control
+  command, interruptible, deadline as for `continue`) and takes the session lock at each
+  event only. At a probe hit it answers the engine's requests (condition, captures,
+  call-path digest, `stop when`) and resumes; read-only clients run between hits.
+- **Sites.** Probe locations are resolved as breakpoints (`exec::resolve_in`, again at each
+  library load), never stored in `Session::bps`. Each address is a site; several probes may
+  share one (each sees every hit). The first four sites get debug-register breakpoints
+  (one stop per hit), the rest software ones (two), and so does a site where a user
+  breakpoint already is. User breakpoints are passed, not reported (counted in a note).
+- **Expressions** are compiled once per site, in the scope a stop there would have
+  (`vars::scope_in`, the part of `frame_scope` that needs no recorded stop; the inline
+  level as the backtrace rule gives it, keeping the probed function as breakpoints do),
+  with identifiers resolved then (locals by index into the scope, globals by address). At a
+  hit only the frame context changes: registers from `resume_regs`, the CFA (one unwind
+  step) only when a local is used. Memory comes from `process_vm_readv` on this thread
+  through a per-hit page cache; pages holding a breakpoint are read through the target.
+  An expression that compiles at none of its probe's sites refuses the experiment before
+  the program runs (a program started only for it is killed again).
+- **Values** go to the engine as a class (`C_SIGNED`, ...), 64 bits and their text
+  (`ldb-fmt`'s compact style, 160 bytes, elision handles removed). The daemon keeps the full
+  text of the hits the engine's tables name (`engine::retained`), pruned when over 4,096
+  and at the end, and the frames of the call paths it counts.
+- **End.** Probe breakpoints are removed; the stop is recorded as usual
+  (`StopKind::Probe` when the engine stopped at a hit), so the report, `bt`, `print` and
+  the viewer work there. The results (the engine, the kept details) stay in
+  `Session::experiments` (16), a summary goes to the journal, and an `experiment` event
+  with the call paths to the viewer (`experiment.progress` at most once a second meanwhile).
+
+Measured per hit (release build, WSL2 development host, 100,000 hits of a function in a
+tight loop, `debugger_us_per_hit` from `--json`): bare probe 43.7 µs (0.3 µs of it the
+debugger's own work), with a condition 48.5 (5.7), one capture 52.4 (9.1), three captures
+59.8 (16.8), one capture and a 4-frame call path 59.9 (16.4). Before the channel spin and
+the debug registers the bare probe cost 151 µs. The rest is the ptrace stop: the same cycle
+written in C costs 37 µs with a debug register and 74 µs with `int3` and a single step
+(`scratchpad` programs, not kept), so PRD N-5's 20 µs cannot be met with a ptrace stop per
+hit on this host; it would take an in-process agent (no stop per hit).
+
+Tests: `core/ldb-probe/tests` (engine protocol, aggregates against naive computations,
+random drives and texts), `shell/ldb/tests/experiment.rs` (end to end on
+`tests/inferiors/probes.c` and `probes.cc`, counts and values against gdb scripts), the
+transcript `docs/examples/experiment.txt`, and the hub's `experiment` folding
+(`shell/ldb-viz/tests/hub.rs`).

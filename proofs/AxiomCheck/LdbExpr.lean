@@ -4,8 +4,7 @@ listed, and every declaration of the proof modules under `Proofs.LdbExpr`, depen
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbExpr.Total
-import Proofs.LdbExpr.Semantics
+import Proofs.LdbExpr
 
 -- Main results (Proofs/LdbExpr/Total.lean)
 #assert_standard_axioms

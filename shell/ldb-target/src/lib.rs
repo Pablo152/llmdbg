@@ -32,7 +32,8 @@
 use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -214,6 +215,7 @@ type Job = Box<dyn FnOnce(&mut Engine) + Send>;
 pub struct Target {
     pid: Tid,
     launched: bool,
+    interrupt: Arc<AtomicBool>,
     jobs: Option<mpsc::Sender<Job>>,
     thread: Option<JoinHandle<()>>,
     finished: bool,
@@ -244,12 +246,16 @@ impl Target {
         let launched = matches!(init, Init::Launch(_));
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<Tid, Error>>(1);
         let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let flag = interrupt.clone();
         let thread = std::thread::Builder::new()
             .name("ldb-tracer".into())
-            .spawn(move || tracer_main(init, ready_tx, jobs_rx))
+            .spawn(move || tracer_main(init, ready_tx, jobs_rx, flag))
             .map_err(Error::Io)?;
         match ready_rx.recv() {
-            Ok(Ok(pid)) => Ok(Target { pid, launched, jobs: Some(jobs_tx), thread: Some(thread), finished: false }),
+            Ok(Ok(pid)) => {
+                Ok(Target { pid, launched, interrupt, jobs: Some(jobs_tx), thread: Some(thread), finished: false })
+            }
             Ok(Err(e)) => {
                 let _ = thread.join();
                 Err(e)
@@ -273,6 +279,21 @@ impl Target {
             let _ = tx.send(f(e));
         }))
         .map_err(|_| Error::TracerGone)?;
+        // Most answers come within microseconds; waking a thread blocked on a channel
+        // costs tens of them on some hosts (55 us a round trip on WSL2, against 4 when
+        // both threads spin). Spin a little before blocking.
+        let spin_end = Instant::now() + SPIN;
+        loop {
+            match rx.try_recv() {
+                Ok(r) => return Ok(r),
+                Err(mpsc::TryRecvError::Disconnected) => return Err(Error::TracerGone),
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+            if Instant::now() >= spin_end {
+                break;
+            }
+            std::hint::spin_loop();
+        }
         match rx.recv_timeout(timeout) {
             Ok(r) => Ok(r),
             Err(mpsc::RecvTimeoutError::Timeout) => Err(Error::TracerHung),
@@ -301,12 +322,36 @@ impl Target {
         self.launched
     }
 
+    /// The interrupt flag of this target. While it is set, run calls (`resume`, `step`,
+    /// `step_over_call`) end as if their deadline had passed: every thread is stopped and
+    /// `DeadlineExpired` is returned, within about a millisecond of the flag being set
+    /// (plus the stop grace). It can be set from any thread, including while a run call is
+    /// in progress on another; the target never clears it, the caller does (before the
+    /// next run).
+    pub fn interrupt_flag(&self) -> Arc<AtomicBool> {
+        self.interrupt.clone()
+    }
+
     /// Resumes all threads until a stop event or `deadline`. Signals reported earlier are
     /// delivered per the policy (or as overridden with `set_pending_signal`). If events
     /// from several threads were collected at the last stop, the next one is returned
     /// without running.
     pub fn resume(&mut self, deadline: Instant) -> Result<StopEvent, Error> {
         self.call(Self::run_timeout(deadline), move |e| e.resume(deadline))?
+    }
+
+    /// `resume`, and with a breakpoint event the registers of the thread that hit it, in
+    /// one call to the tracer thread (the engine has them already: it rewound the pc).
+    /// For probes, where each hit costs a round trip to the tracer thread.
+    pub fn resume_regs(&mut self, deadline: Instant) -> Result<(StopEvent, Option<Regs>), Error> {
+        self.call(Self::run_timeout(deadline), move |e| {
+            let ev = e.resume(deadline)?;
+            let regs = match &ev {
+                StopEvent::Breakpoint { tid, .. } => e.regs(*tid).ok(),
+                _ => None,
+            };
+            Ok((ev, regs))
+        })?
     }
 
     /// Single-steps one thread; the others stay stopped.
@@ -496,13 +541,40 @@ impl Drop for Target {
     }
 }
 
-fn tracer_main(init: Init, ready: mpsc::SyncSender<Result<Tid, Error>>, jobs: mpsc::Receiver<Job>) {
+/// How long the caller and the tracer thread spin waiting for each other before they
+/// block: a burst of calls (a probe's hits) then never pays for a thread wake-up.
+const SPIN: Duration = Duration::from_micros(200);
+
+/// The next job for the tracer thread: spins for `SPIN` after the last one, then blocks.
+/// `None` once the handle is gone.
+fn next_job(jobs: &mpsc::Receiver<Job>) -> Option<Job> {
+    let spin_end = Instant::now() + SPIN;
+    loop {
+        match jobs.try_recv() {
+            Ok(j) => return Some(j),
+            Err(mpsc::TryRecvError::Disconnected) => return None,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        if Instant::now() >= spin_end {
+            return jobs.recv().ok();
+        }
+        std::hint::spin_loop();
+    }
+}
+
+fn tracer_main(
+    init: Init,
+    ready: mpsc::SyncSender<Result<Tid, Error>>,
+    jobs: mpsc::Receiver<Job>,
+    interrupt: Arc<AtomicBool>,
+) {
     let started = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match init {
         Init::Launch(o) => Engine::launch(o),
         Init::Attach(pid, ev) => Engine::attach(pid, ev),
     }));
     let mut eng = match started {
-        Ok(Ok(e)) => {
+        Ok(Ok(mut e)) => {
+            e.interrupt = interrupt;
             let _ = ready.send(Ok(e.pid));
             e
         }
@@ -512,7 +584,7 @@ fn tracer_main(init: Init, ready: mpsc::SyncSender<Result<Tid, Error>>, jobs: mp
         }
         Err(_) => return, // the tracer thread's exit kills (EXITKILL) or detaches tracees
     };
-    while let Ok(job) = jobs.recv() {
+    while let Some(job) = next_job(&jobs) {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&mut eng)));
         if r.is_err() {
             eng.emergency_cleanup();

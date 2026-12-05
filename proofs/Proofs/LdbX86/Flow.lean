@@ -17,14 +17,6 @@ namespace ldb_core.ldb_x86.flow
 
 /-! ## The target of a relative branch -/
 
-theorem wrap_add (A : Nat) (r : Int) :
-    (A % 2^64 + (r % 2^64).toNat) % 2^64 = ((A + r) % 2^64).toNat := by
-  have h1 : 0 ≤ r % 2^64 := Int.emod_nonneg _ (by norm_num)
-  have h2 : 0 ≤ ((A : Int) + r) % 2^64 := Int.emod_nonneg _ (by norm_num)
-  zify
-  rw [Int.toNat_of_nonneg h1, Int.toNat_of_nonneg h2]
-  omega
-
 
 /-- The displacement of a relative branch: the low `imm_size` bytes of the immediate (1, 2,
 else 4), as a signed number. -/

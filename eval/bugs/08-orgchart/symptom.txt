@@ -1,0 +1,34 @@
+Subject: orgchart self-check fails on the Q2 HR export
+
+We generate the quarterly organisation report from the HR system's CSV export
+with orgchart. The Q2 export makes the report fail its own consistency check.
+
+Command (run from this directory, after ./build.sh):
+
+    ./build/orgchart data/hr_export_2026q2.csv
+    echo $?
+
+What happens: the report prints, but the last line is
+
+    self-check: FAILED: org rollup covers 111 of 117 employees, payroll 14,526,000.00 of 15,241,800.00
+
+and the exit status is 3. The "Organisation" section is also wrong:
+
+    Lara Brandt                        Chief Executive Officer          111    14,526,000.00
+    ...
+      Maya Andersen                    VP Operations                      6       841,800.00
+        Pedro Ueda                     Facilities Director                5       614,700.00
+
+The Departments table says Operations has 12 people, and the export lists
+Maya Kowalski (IT Director, manager_id 2965 = Maya Andersen) and her IT team,
+but they do not appear anywhere in the Organisation tree. Every row in the
+export has a valid manager_id; the file loads without any error. Same result
+on every run, with or without ASLR.
+
+What we expected: the CEO's org to cover all 117 employees, VP Operations to
+show an org of 12 with Maya Kowalski (IT Director, org 6) under her, and the
+last line to be
+
+    self-check: ok (117 employees, payroll 15,241,800.00)
+
+with exit status 0.

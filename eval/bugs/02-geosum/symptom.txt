@@ -1,0 +1,118 @@
+Subject: geosum crashes on the Flur 3 export
+
+geosum prints the area report for a cadastre export.  It works on the
+older exports we have, but on the new export of Flur 3 (data/flur3.geo,
+exported 2024-05-14) it crashes part-way through the report.  The file
+loads without any error message and the counts in the second line of the
+output are right (4 layers, 31 features).  Same result on every run, with
+and without ASLR.
+
+Build and run, from this directory:
+
+    ./build.sh
+    ./build/geosum data/flur3.geo
+
+What we see in the terminal:
+
+    geosum (libgeom 1.4.2) data/flur3.geo
+    4 layers, 31 features, 35 rings, 167 vertices, 4.3827 ha
+
+    == parcels (12 features)
+       total area  2.8828 ha   perimeter 2,365.3 m
+       extent      [3480.0, 5210.0] - [3667.5, 5395.0]
+        id  name                       kind                      area      perimeter rings
+        12  Flurstueck 112/1           agricultural       2,912.75 m2        214.4 m     1
+         6  Flurstueck 106/2           residential        2,806.00 m2        214.0 m     1
+         3  Flurstueck 103/3           residential        2,668.00 m2        208.0 m     1
+         5  Flurstueck 105/1           residential        2,537.50 m2        200.4 m     1
+        11  Flurstueck 111/3           agricultural       2,436.00 m2        200.0 m     1
+         2  Flurstueck 102/2           residential        2,406.25 m2        194.4 m     1
+         9  Flurstueck 109/1           agricultural       2,392.00 m2        196.0 m     1
+         4  Flurstueck 104/1           residential        2,318.00 m2        198.0 m     1
+         8  Flurstueck 108/1           residential        2,310.00 m2        194.0 m     1
+        10  Flurstueck 110/2           agricultural       2,090.00 m2        186.0 m     1
+         1  Flurstueck 101/1           residential        1,976.00 m2        180.0 m     1
+         7  Flurstueck 107/3           residential        1,976.00 m2        180.0 m     1
+
+    == buildings (13 features)
+       total area  2,328.00 m2   perimeter 704.0 m
+       extent      [3486.0, 5218.0] - [3642.0, 5356.0]
+        id  name                       kind                      area      perimeter rings
+        18  Hofgut Linde               farm                 464.00 m2        124.0 m     2
+        25  Haus 20                    house                252.00 m2         64.0 m     1
+        14  Haus 4                     house                224.00 m2         60.0 m     1
+        21  Haus 14                    house                224.00 m2         60.0 m     1
+        15  Haus 6                     house                198.00 m2         58.0 m     1
+        22  Haus 16                    house                198.00 m2         58.0 m     1
+        17  Haus 8                     house                176.00 m2         54.0 m     1
+        23  Haus 18                    house                176.00 m2         54.0 m     1
+        13  Haus 2                     house                154.00 m2         50.0 m     1
+        19  Haus 12                    house                154.00 m2         50.0 m     1
+        16  Garage 6a                  garage                36.00 m2         24.0 m     1
+        20  Garage 12a                 garage                36.00 m2         24.0 m     1
+        24  Garage 18a                 garage                36.00 m2         24.0 m     1
+
+    == water (3 features)
+       total area  3,733.38 m2   perimeter 716.9 m
+       extent      [3470.0, 5190.0] - [3680.5, 5459.0]
+        id  name                       kind                      area      perimeter rings
+    Segmentation fault
+
+The exit status is 139.  (When stdout is redirected to a file or a pipe,
+the file ends up empty, because the output had not been flushed yet.)
+
+What we expected: the complete report, with the water and green layers:
+
+    geosum (libgeom 1.4.2) data/flur3.geo
+    4 layers, 31 features, 35 rings, 167 vertices, 4.3827 ha
+
+    == parcels (12 features)
+       total area  2.8828 ha   perimeter 2,365.3 m
+       extent      [3480.0, 5210.0] - [3667.5, 5395.0]
+        id  name                       kind                      area      perimeter rings
+        12  Flurstueck 112/1           agricultural       2,912.75 m2        214.4 m     1
+         6  Flurstueck 106/2           residential        2,806.00 m2        214.0 m     1
+         3  Flurstueck 103/3           residential        2,668.00 m2        208.0 m     1
+         5  Flurstueck 105/1           residential        2,537.50 m2        200.4 m     1
+        11  Flurstueck 111/3           agricultural       2,436.00 m2        200.0 m     1
+         2  Flurstueck 102/2           residential        2,406.25 m2        194.4 m     1
+         9  Flurstueck 109/1           agricultural       2,392.00 m2        196.0 m     1
+         4  Flurstueck 104/1           residential        2,318.00 m2        198.0 m     1
+         8  Flurstueck 108/1           residential        2,310.00 m2        194.0 m     1
+        10  Flurstueck 110/2           agricultural       2,090.00 m2        186.0 m     1
+         1  Flurstueck 101/1           residential        1,976.00 m2        180.0 m     1
+         7  Flurstueck 107/3           residential        1,976.00 m2        180.0 m     1
+
+    == buildings (13 features)
+       total area  2,328.00 m2   perimeter 704.0 m
+       extent      [3486.0, 5218.0] - [3642.0, 5356.0]
+        id  name                       kind                      area      perimeter rings
+        18  Hofgut Linde               farm                 464.00 m2        124.0 m     2
+        25  Haus 20                    house                252.00 m2         64.0 m     1
+        14  Haus 4                     house                224.00 m2         60.0 m     1
+        21  Haus 14                    house                224.00 m2         60.0 m     1
+        15  Haus 6                     house                198.00 m2         58.0 m     1
+        22  Haus 16                    house                198.00 m2         58.0 m     1
+        17  Haus 8                     house                176.00 m2         54.0 m     1
+        23  Haus 18                    house                176.00 m2         54.0 m     1
+        13  Haus 2                     house                154.00 m2         50.0 m     1
+        19  Haus 12                    house                154.00 m2         50.0 m     1
+        16  Garage 6a                  garage                36.00 m2         24.0 m     1
+        20  Garage 12a                 garage                36.00 m2         24.0 m     1
+        24  Garage 18a                 garage                36.00 m2         24.0 m     1
+
+    == water (3 features)
+       total area  3,733.38 m2   perimeter 716.9 m
+       extent      [3470.0, 5190.0] - [3680.5, 5459.0]
+        id  name                       kind                      area      perimeter rings
+        27  Dorfteich                  pond               2,499.00 m2        239.7 m     2
+        26  Muehlbach                  stream             1,102.38 m2        431.2 m     1
+        28  Loeschteich                pond                 132.00 m2         46.0 m     1
+
+    == green (3 features)
+       total area  8,937.50 m2   perimeter 761.9 m
+       extent      [3470.0, 5400.0] - [3655.0, 5525.0]
+        id  name                       kind                      area      perimeter rings
+        29  Dorfanger                  park               3,905.00 m2        356.0 m     3
+        31  Streuobstwiese             meadow             3,632.50 m2        255.9 m     1
+        30  Friedhof                   cemetery           1,400.00 m2        150.0 m     1

@@ -1,0 +1,544 @@
+# VEX-encoded instructions (maps 1 = 0F, 2 = 0F 38, 3 = 0F 3A): AVX, AVX2,
+# FMA, F16C, AES/VAES, PCLMUL/VPCLMUL, GFNI, AVX-VNNI, BMI1, BMI2, the
+# AVX-512 opmask instructions (k*), and AMD's FMA4. Written from the Intel
+# SDM vol. 2 instruction pages (opcode column "VEX.L.pp.0F.W ...") and the
+# AMD APM vol. 6 (FMA4). The prefix column is VEX.pp.
+
+# ---- map 1 (0F) -----------------------------------------------------------
+
+V.1 - 10 vmovups Vx,Wx
+V.1 66 10 vmovupd Vx,Wx
+V.1 F3 10 m vmovss Vdq,Wss
+V.1 F3 10 r vmovss Vdq,Hdq,Udq
+V.1 F2 10 m vmovsd Vdq,Wsd
+V.1 F2 10 r vmovsd Vdq,Hdq,Udq
+V.1 - 11 vmovups Wx,Vx
+V.1 66 11 vmovupd Wx,Vx
+V.1 F3 11 m vmovss Wss,Vdq
+V.1 F3 11 r vmovss Udq,Hdq,Vdq
+V.1 F2 11 m vmovsd Wsd,Vdq
+V.1 F2 11 r vmovsd Udq,Hdq,Vdq
+V.1 - 12 m L0 vmovlps Vdq,Hdq,Mq
+V.1 - 12 r L0 vmovhlps Vdq,Hdq,Udq
+V.1 66 12 m L0 vmovlpd Vdq,Hdq,Mq
+V.1 F3 12 vmovsldup Vx,Wx
+V.1 F2 12 vmovddup Vx,Wxd
+V.1 - 13 m L0 vmovlps Mq,Vdq
+V.1 66 13 m L0 vmovlpd Mq,Vdq
+V.1 - 14 vunpcklps Vx,Hx,Wx
+V.1 66 14 vunpcklpd Vx,Hx,Wx
+V.1 - 15 vunpckhps Vx,Hx,Wx
+V.1 66 15 vunpckhpd Vx,Hx,Wx
+V.1 - 16 m L0 vmovhps Vdq,Hdq,Mq
+V.1 - 16 r L0 vmovlhps Vdq,Hdq,Udq
+V.1 66 16 m L0 vmovhpd Vdq,Hdq,Mq
+V.1 F3 16 vmovshdup Vx,Wx
+V.1 - 17 m L0 vmovhps Mq,Vdq
+V.1 66 17 m L0 vmovhpd Mq,Vdq
+V.1 - 28 vmovaps Vx,Wx
+V.1 66 28 vmovapd Vx,Wx
+V.1 - 29 vmovaps Wx,Vx
+V.1 66 29 vmovapd Wx,Vx
+V.1 F3 2A vcvtsi2ss Vdq,Hdq,Ey
+V.1 F2 2A vcvtsi2sd Vdq,Hdq,Ey
+V.1 - 2B m vmovntps Mx,Vx
+V.1 66 2B m vmovntpd Mx,Vx
+V.1 F3 2C vcvttss2si Gy,Wss
+V.1 F2 2C vcvttsd2si Gy,Wsd
+V.1 F3 2D vcvtss2si Gy,Wss
+V.1 F2 2D vcvtsd2si Gy,Wsd
+V.1 - 2E vucomiss Vdq,Wss
+V.1 66 2E vucomisd Vdq,Wsd
+V.1 - 2F vcomiss Vdq,Wss
+V.1 66 2F vcomisd Vdq,Wsd
+V.1 - 41 r L1 W0 kandw KG,KH,KR
+V.1 66 41 r L1 W0 kandb KG,KH,KR
+V.1 - 41 r L1 W1 kandq KG,KH,KR
+V.1 66 41 r L1 W1 kandd KG,KH,KR
+V.1 - 42 r L1 W0 kandnw KG,KH,KR
+V.1 66 42 r L1 W0 kandnb KG,KH,KR
+V.1 - 42 r L1 W1 kandnq KG,KH,KR
+V.1 66 42 r L1 W1 kandnd KG,KH,KR
+V.1 - 44 r L0 W0 knotw KG,KR
+V.1 66 44 r L0 W0 knotb KG,KR
+V.1 - 44 r L0 W1 knotq KG,KR
+V.1 66 44 r L0 W1 knotd KG,KR
+V.1 - 45 r L1 W0 korw KG,KH,KR
+V.1 66 45 r L1 W0 korb KG,KH,KR
+V.1 - 45 r L1 W1 korq KG,KH,KR
+V.1 66 45 r L1 W1 kord KG,KH,KR
+V.1 - 46 r L1 W0 kxnorw KG,KH,KR
+V.1 66 46 r L1 W0 kxnorb KG,KH,KR
+V.1 - 46 r L1 W1 kxnorq KG,KH,KR
+V.1 66 46 r L1 W1 kxnord KG,KH,KR
+V.1 - 47 r L1 W0 kxorw KG,KH,KR
+V.1 66 47 r L1 W0 kxorb KG,KH,KR
+V.1 - 47 r L1 W1 kxorq KG,KH,KR
+V.1 66 47 r L1 W1 kxord KG,KH,KR
+V.1 - 4A r L1 W0 kaddw KG,KH,KR
+V.1 66 4A r L1 W0 kaddb KG,KH,KR
+V.1 - 4A r L1 W1 kaddq KG,KH,KR
+V.1 66 4A r L1 W1 kaddd KG,KH,KR
+V.1 66 4B r L1 W0 kunpckbw KG,KH,KR
+V.1 - 4B r L1 W0 kunpckwd KG,KH,KR
+V.1 - 4B r L1 W1 kunpckdq KG,KH,KR
+V.1 - 50 r vmovmskps Gy,Ux
+V.1 66 50 r vmovmskpd Gy,Ux
+V.1 - 51 vsqrtps Vx,Wx
+V.1 66 51 vsqrtpd Vx,Wx
+V.1 F3 51 vsqrtss Vdq,Hdq,Wss
+V.1 F2 51 vsqrtsd Vdq,Hdq,Wsd
+V.1 - 52 vrsqrtps Vx,Wx
+V.1 F3 52 vrsqrtss Vdq,Hdq,Wss
+V.1 - 53 vrcpps Vx,Wx
+V.1 F3 53 vrcpss Vdq,Hdq,Wss
+V.1 - 54 vandps Vx,Hx,Wx
+V.1 66 54 vandpd Vx,Hx,Wx
+V.1 - 55 vandnps Vx,Hx,Wx
+V.1 66 55 vandnpd Vx,Hx,Wx
+V.1 - 56 vorps Vx,Hx,Wx
+V.1 66 56 vorpd Vx,Hx,Wx
+V.1 - 57 vxorps Vx,Hx,Wx
+V.1 66 57 vxorpd Vx,Hx,Wx
+V.1 - 58 vaddps Vx,Hx,Wx
+V.1 66 58 vaddpd Vx,Hx,Wx
+V.1 F3 58 vaddss Vdq,Hdq,Wss
+V.1 F2 58 vaddsd Vdq,Hdq,Wsd
+V.1 - 59 vmulps Vx,Hx,Wx
+V.1 66 59 vmulpd Vx,Hx,Wx
+V.1 F3 59 vmulss Vdq,Hdq,Wss
+V.1 F2 59 vmulsd Vdq,Hdq,Wsd
+V.1 - 5A vcvtps2pd Vx,Wxh
+V.1 66 5A vcvtpd2ps Vyx,Wx
+V.1 F3 5A vcvtss2sd Vdq,Hdq,Wss
+V.1 F2 5A vcvtsd2ss Vdq,Hdq,Wsd
+V.1 - 5B vcvtdq2ps Vx,Wx
+V.1 66 5B vcvtps2dq Vx,Wx
+V.1 F3 5B vcvttps2dq Vx,Wx
+V.1 - 5C vsubps Vx,Hx,Wx
+V.1 66 5C vsubpd Vx,Hx,Wx
+V.1 F3 5C vsubss Vdq,Hdq,Wss
+V.1 F2 5C vsubsd Vdq,Hdq,Wsd
+V.1 - 5D vminps Vx,Hx,Wx
+V.1 66 5D vminpd Vx,Hx,Wx
+V.1 F3 5D vminss Vdq,Hdq,Wss
+V.1 F2 5D vminsd Vdq,Hdq,Wsd
+V.1 - 5E vdivps Vx,Hx,Wx
+V.1 66 5E vdivpd Vx,Hx,Wx
+V.1 F3 5E vdivss Vdq,Hdq,Wss
+V.1 F2 5E vdivsd Vdq,Hdq,Wsd
+V.1 - 5F vmaxps Vx,Hx,Wx
+V.1 66 5F vmaxpd Vx,Hx,Wx
+V.1 F3 5F vmaxss Vdq,Hdq,Wss
+V.1 F2 5F vmaxsd Vdq,Hdq,Wsd
+V.1 66 60 vpunpcklbw Vx,Hx,Wx
+V.1 66 61 vpunpcklwd Vx,Hx,Wx
+V.1 66 62 vpunpckldq Vx,Hx,Wx
+V.1 66 63 vpacksswb Vx,Hx,Wx
+V.1 66 64 vpcmpgtb Vx,Hx,Wx
+V.1 66 65 vpcmpgtw Vx,Hx,Wx
+V.1 66 66 vpcmpgtd Vx,Hx,Wx
+V.1 66 67 vpackuswb Vx,Hx,Wx
+V.1 66 68 vpunpckhbw Vx,Hx,Wx
+V.1 66 69 vpunpckhwd Vx,Hx,Wx
+V.1 66 6A vpunpckhdq Vx,Hx,Wx
+V.1 66 6B vpackssdw Vx,Hx,Wx
+V.1 66 6C vpunpcklqdq Vx,Hx,Wx
+V.1 66 6D vpunpckhqdq Vx,Hx,Wx
+V.1 66 6E L0 W1 vmovq Vdq,Eq
+V.1 66 6E L0 vmovd Vdq,Ed
+V.1 66 6F vmovdqa Vx,Wx
+V.1 F3 6F vmovdqu Vx,Wx
+V.1 66 70 vpshufd Vx,Wx,Ib
+V.1 F3 70 vpshufhw Vx,Wx,Ib
+V.1 F2 70 vpshuflw Vx,Wx,Ib
+V.1 66 71 /2 r vpsrlw Hx,Ux,Ib
+V.1 66 71 /4 r vpsraw Hx,Ux,Ib
+V.1 66 71 /6 r vpsllw Hx,Ux,Ib
+V.1 66 72 /2 r vpsrld Hx,Ux,Ib
+V.1 66 72 /4 r vpsrad Hx,Ux,Ib
+V.1 66 72 /6 r vpslld Hx,Ux,Ib
+V.1 66 73 /2 r vpsrlq Hx,Ux,Ib
+V.1 66 73 /3 r vpsrldq Hx,Ux,Ib
+V.1 66 73 /6 r vpsllq Hx,Ux,Ib
+V.1 66 73 /7 r vpslldq Hx,Ux,Ib
+V.1 66 74 vpcmpeqb Vx,Hx,Wx
+V.1 66 75 vpcmpeqw Vx,Hx,Wx
+V.1 66 76 vpcmpeqd Vx,Hx,Wx
+V.1 - 77 L0 vzeroupper
+V.1 - 77 L1 vzeroall
+V.1 66 77 L0 vzeroupper
+V.1 66 77 L1 vzeroall
+V.1 F3 77 L0 vzeroupper
+V.1 F3 77 L1 vzeroall
+V.1 F2 77 L0 vzeroupper
+V.1 F2 77 L1 vzeroall
+V.1 66 7C vhaddpd Vx,Hx,Wx
+V.1 F2 7C vhaddps Vx,Hx,Wx
+V.1 66 7D vhsubpd Vx,Hx,Wx
+V.1 F2 7D vhsubps Vx,Hx,Wx
+V.1 66 7E L0 W1 vmovq Eq,Vdq
+V.1 66 7E L0 vmovd Ed,Vdq
+V.1 F3 7E L0 vmovq Vdq,Wsd
+V.1 66 7F vmovdqa Wx,Vx
+V.1 F3 7F vmovdqu Wx,Vx
+V.1 - 90 L0 W0 kmovw KG,KEw
+V.1 66 90 L0 W0 kmovb KG,KEb
+V.1 - 90 L0 W1 kmovq KG,KEq
+V.1 66 90 L0 W1 kmovd KG,KEd
+V.1 - 91 m L0 W0 kmovw KEw,KG
+V.1 66 91 m L0 W0 kmovb KEb,KG
+V.1 - 91 m L0 W1 kmovq KEq,KG
+V.1 66 91 m L0 W1 kmovd KEd,KG
+V.1 - 92 r L0 W0 kmovw KG,Rd
+V.1 66 92 r L0 W0 kmovb KG,Rd
+V.1 F2 92 r L0 W0 kmovd KG,Rd
+V.1 F2 92 r L0 W1 kmovq KG,Rq
+V.1 - 93 r L0 W0 kmovw Gd,KR
+V.1 66 93 r L0 W0 kmovb Gd,KR
+V.1 F2 93 r L0 W0 kmovd Gd,KR
+V.1 F2 93 r L0 W1 kmovq Gq,KR
+V.1 - 98 r L0 W0 kortestw KG,KR
+V.1 66 98 r L0 W0 kortestb KG,KR
+V.1 - 98 r L0 W1 kortestq KG,KR
+V.1 66 98 r L0 W1 kortestd KG,KR
+V.1 - 99 r L0 W0 ktestw KG,KR
+V.1 66 99 r L0 W0 ktestb KG,KR
+V.1 - 99 r L0 W1 ktestq KG,KR
+V.1 66 99 r L0 W1 ktestd KG,KR
+V.1 - AE /2 m L0 vldmxcsr Md
+V.1 - AE /3 m L0 vstmxcsr Md
+V.1 - C2 vcmpps Vx,Hx,Wx,Ib | cmp
+V.1 66 C2 vcmppd Vx,Hx,Wx,Ib | cmp
+V.1 F3 C2 vcmpss Vdq,Hdq,Wss,Ib | cmp
+V.1 F2 C2 vcmpsd Vdq,Hdq,Wsd,Ib | cmp
+V.1 66 C4 L0 vpinsrw Vdq,Hdq,Edw,Ib
+V.1 66 C5 r L0 vpextrw Gd,Udq,Ib
+V.1 - C6 vshufps Vx,Hx,Wx,Ib
+V.1 66 C6 vshufpd Vx,Hx,Wx,Ib
+V.1 66 D0 vaddsubpd Vx,Hx,Wx
+V.1 F2 D0 vaddsubps Vx,Hx,Wx
+V.1 66 D1 vpsrlw Vx,Hx,Wdq
+V.1 66 D2 vpsrld Vx,Hx,Wdq
+V.1 66 D3 vpsrlq Vx,Hx,Wdq
+V.1 66 D4 vpaddq Vx,Hx,Wx
+V.1 66 D5 vpmullw Vx,Hx,Wx
+V.1 66 D6 L0 vmovq Wsd,Vdq
+V.1 66 D7 r vpmovmskb Gy,Ux
+V.1 66 D8 vpsubusb Vx,Hx,Wx
+V.1 66 D9 vpsubusw Vx,Hx,Wx
+V.1 66 DA vpminub Vx,Hx,Wx
+V.1 66 DB vpand Vx,Hx,Wx
+V.1 66 DC vpaddusb Vx,Hx,Wx
+V.1 66 DD vpaddusw Vx,Hx,Wx
+V.1 66 DE vpmaxub Vx,Hx,Wx
+V.1 66 DF vpandn Vx,Hx,Wx
+V.1 66 E0 vpavgb Vx,Hx,Wx
+V.1 66 E1 vpsraw Vx,Hx,Wdq
+V.1 66 E2 vpsrad Vx,Hx,Wdq
+V.1 66 E3 vpavgw Vx,Hx,Wx
+V.1 66 E4 vpmulhuw Vx,Hx,Wx
+V.1 66 E5 vpmulhw Vx,Hx,Wx
+V.1 66 E6 vcvttpd2dq Vyx,Wx
+V.1 F3 E6 vcvtdq2pd Vx,Wxh
+V.1 F2 E6 vcvtpd2dq Vyx,Wx
+V.1 66 E7 m vmovntdq Mx,Vx
+V.1 66 E8 vpsubsb Vx,Hx,Wx
+V.1 66 E9 vpsubsw Vx,Hx,Wx
+V.1 66 EA vpminsw Vx,Hx,Wx
+V.1 66 EB vpor Vx,Hx,Wx
+V.1 66 EC vpaddsb Vx,Hx,Wx
+V.1 66 ED vpaddsw Vx,Hx,Wx
+V.1 66 EE vpmaxsw Vx,Hx,Wx
+V.1 66 EF vpxor Vx,Hx,Wx
+V.1 F2 F0 m vlddqu Vx,M
+V.1 66 F1 vpsllw Vx,Hx,Wdq
+V.1 66 F2 vpslld Vx,Hx,Wdq
+V.1 66 F3 vpsllq Vx,Hx,Wdq
+V.1 66 F4 vpmuludq Vx,Hx,Wx
+V.1 66 F5 vpmaddwd Vx,Hx,Wx
+V.1 66 F6 vpsadbw Vx,Hx,Wx
+V.1 66 F7 r L0 vmaskmovdqu Vdq,Udq
+V.1 66 F8 vpsubb Vx,Hx,Wx
+V.1 66 F9 vpsubw Vx,Hx,Wx
+V.1 66 FA vpsubd Vx,Hx,Wx
+V.1 66 FB vpsubq Vx,Hx,Wx
+V.1 66 FC vpaddb Vx,Hx,Wx
+V.1 66 FD vpaddw Vx,Hx,Wx
+V.1 66 FE vpaddd Vx,Hx,Wx
+
+# ---- map 2 (0F 38) --------------------------------------------------------
+
+V.2 66 00 vpshufb Vx,Hx,Wx
+V.2 66 01 vphaddw Vx,Hx,Wx
+V.2 66 02 vphaddd Vx,Hx,Wx
+V.2 66 03 vphaddsw Vx,Hx,Wx
+V.2 66 04 vpmaddubsw Vx,Hx,Wx
+V.2 66 05 vphsubw Vx,Hx,Wx
+V.2 66 06 vphsubd Vx,Hx,Wx
+V.2 66 07 vphsubsw Vx,Hx,Wx
+V.2 66 08 vpsignb Vx,Hx,Wx
+V.2 66 09 vpsignw Vx,Hx,Wx
+V.2 66 0A vpsignd Vx,Hx,Wx
+V.2 66 0B vpmulhrsw Vx,Hx,Wx
+V.2 66 0C W0 vpermilps Vx,Hx,Wx
+V.2 66 0D W0 vpermilpd Vx,Hx,Wx
+V.2 66 0E W0 vtestps Vx,Wx
+V.2 66 0F W0 vtestpd Vx,Wx
+V.2 66 13 W0 vcvtph2ps Vx,Wxh
+V.2 66 16 L1 W0 vpermps Vx,Hx,Wx
+V.2 66 17 vptest Vx,Wx
+V.2 66 18 W0 vbroadcastss Vx,Wss
+V.2 66 19 L1 W0 vbroadcastsd Vx,Wsd
+V.2 66 1A m L1 W0 vbroadcastf128 Vx,Mdq
+V.2 66 1C vpabsb Vx,Wx
+V.2 66 1D vpabsw Vx,Wx
+V.2 66 1E vpabsd Vx,Wx
+V.2 66 20 vpmovsxbw Vx,Wxh
+V.2 66 21 vpmovsxbd Vx,Wxq
+V.2 66 22 vpmovsxbq Vx,Wxo
+V.2 66 23 vpmovsxwd Vx,Wxh
+V.2 66 24 vpmovsxwq Vx,Wxq
+V.2 66 25 vpmovsxdq Vx,Wxh
+V.2 66 28 vpmuldq Vx,Hx,Wx
+V.2 66 29 vpcmpeqq Vx,Hx,Wx
+V.2 66 2A m vmovntdqa Vx,Mx
+V.2 66 2B vpackusdw Vx,Hx,Wx
+V.2 66 2C m W0 vmaskmovps Vx,Hx,Mx
+V.2 66 2D m W0 vmaskmovpd Vx,Hx,Mx
+V.2 66 2E m W0 vmaskmovps Mx,Hx,Vx
+V.2 66 2F m W0 vmaskmovpd Mx,Hx,Vx
+V.2 66 30 vpmovzxbw Vx,Wxh
+V.2 66 31 vpmovzxbd Vx,Wxq
+V.2 66 32 vpmovzxbq Vx,Wxo
+V.2 66 33 vpmovzxwd Vx,Wxh
+V.2 66 34 vpmovzxwq Vx,Wxq
+V.2 66 35 vpmovzxdq Vx,Wxh
+V.2 66 36 L1 W0 vpermd Vx,Hx,Wx
+V.2 66 37 vpcmpgtq Vx,Hx,Wx
+V.2 66 38 vpminsb Vx,Hx,Wx
+V.2 66 39 vpminsd Vx,Hx,Wx
+V.2 66 3A vpminuw Vx,Hx,Wx
+V.2 66 3B vpminud Vx,Hx,Wx
+V.2 66 3C vpmaxsb Vx,Hx,Wx
+V.2 66 3D vpmaxsd Vx,Hx,Wx
+V.2 66 3E vpmaxuw Vx,Hx,Wx
+V.2 66 3F vpmaxud Vx,Hx,Wx
+V.2 66 40 vpmulld Vx,Hx,Wx
+V.2 66 41 L0 vphminposuw Vdq,Wdq
+V.2 66 45 W0 vpsrlvd Vx,Hx,Wx
+V.2 66 45 W1 vpsrlvq Vx,Hx,Wx
+V.2 66 46 W0 vpsravd Vx,Hx,Wx
+V.2 66 47 W0 vpsllvd Vx,Hx,Wx
+V.2 66 47 W1 vpsllvq Vx,Hx,Wx
+# AVX-VNNI, AVX-IFMA: the GNU disassembler marks these {vex} (the
+# EVEX forms have the same mnemonics).
+V.2 66 50 W0 vpdpbusd Vx,Hx,Wx | vexp
+V.2 66 51 W0 vpdpbusds Vx,Hx,Wx | vexp
+V.2 66 52 W0 vpdpwssd Vx,Hx,Wx | vexp
+V.2 66 53 W0 vpdpwssds Vx,Hx,Wx | vexp
+V.2 66 B4 W1 vpmadd52luq Vx,Hx,Wx | vexp
+V.2 66 B5 W1 vpmadd52huq Vx,Hx,Wx | vexp
+# SHA512, SM3, SM4
+V.2 F2 CB r L1 W0 vsha512rnds2 Vqq,Hqq,Udq
+V.2 F2 CC r L1 W0 vsha512msg1 Vqq,Udq
+V.2 F2 CD r L1 W0 vsha512msg2 Vqq,Uqq
+V.2 - DA L0 W0 vsm3msg1 Vdq,Hdq,Wdq
+V.2 66 DA L0 W0 vsm3msg2 Vdq,Hdq,Wdq
+V.2 F3 DA W0 vsm4key4 Vx,Hx,Wx
+V.2 F2 DA W0 vsm4rnds4 Vx,Hx,Wx
+V.2 66 58 W0 vpbroadcastd Vx,Wss
+V.2 66 59 W0 vpbroadcastq Vx,Wsd
+V.2 66 5A m L1 W0 vbroadcasti128 Vx,Mdq
+V.2 66 78 W0 vpbroadcastb Vx,Wsb
+V.2 66 79 W0 vpbroadcastw Vx,Wsh
+V.2 66 8C m W0 vpmaskmovd Vx,Hx,Mx
+V.2 66 8C m W1 vpmaskmovq Vx,Hx,Mx
+V.2 66 8E m W0 vpmaskmovd Mx,Hx,Vx
+V.2 66 8E m W1 vpmaskmovq Mx,Hx,Vx
+V.2 66 90 W0 vpgatherdd Vx,VSd,Hx
+V.2 66 90 W1 vpgatherdq Vx,VSHq,Hx
+V.2 66 91 W0 vpgatherqd Vxh,VSd,Hxh
+V.2 66 91 W1 vpgatherqq Vx,VSq,Hx
+V.2 66 92 W0 vgatherdps Vx,VSd,Hx
+V.2 66 92 W1 vgatherdpd Vx,VSHq,Hx
+V.2 66 93 W0 vgatherqps Vxh,VSd,Hxh
+V.2 66 93 W1 vgatherqpd Vx,VSq,Hx
+V.2 66 96 W0 vfmaddsub132ps Vx,Hx,Wx
+V.2 66 96 W1 vfmaddsub132pd Vx,Hx,Wx
+V.2 66 97 W0 vfmsubadd132ps Vx,Hx,Wx
+V.2 66 97 W1 vfmsubadd132pd Vx,Hx,Wx
+V.2 66 98 W0 vfmadd132ps Vx,Hx,Wx
+V.2 66 98 W1 vfmadd132pd Vx,Hx,Wx
+V.2 66 99 W0 vfmadd132ss Vdq,Hdq,Wss
+V.2 66 99 W1 vfmadd132sd Vdq,Hdq,Wsd
+V.2 66 9A W0 vfmsub132ps Vx,Hx,Wx
+V.2 66 9A W1 vfmsub132pd Vx,Hx,Wx
+V.2 66 9B W0 vfmsub132ss Vdq,Hdq,Wss
+V.2 66 9B W1 vfmsub132sd Vdq,Hdq,Wsd
+V.2 66 9C W0 vfnmadd132ps Vx,Hx,Wx
+V.2 66 9C W1 vfnmadd132pd Vx,Hx,Wx
+V.2 66 9D W0 vfnmadd132ss Vdq,Hdq,Wss
+V.2 66 9D W1 vfnmadd132sd Vdq,Hdq,Wsd
+V.2 66 9E W0 vfnmsub132ps Vx,Hx,Wx
+V.2 66 9E W1 vfnmsub132pd Vx,Hx,Wx
+V.2 66 9F W0 vfnmsub132ss Vdq,Hdq,Wss
+V.2 66 9F W1 vfnmsub132sd Vdq,Hdq,Wsd
+V.2 66 A6 W0 vfmaddsub213ps Vx,Hx,Wx
+V.2 66 A6 W1 vfmaddsub213pd Vx,Hx,Wx
+V.2 66 A7 W0 vfmsubadd213ps Vx,Hx,Wx
+V.2 66 A7 W1 vfmsubadd213pd Vx,Hx,Wx
+V.2 66 A8 W0 vfmadd213ps Vx,Hx,Wx
+V.2 66 A8 W1 vfmadd213pd Vx,Hx,Wx
+V.2 66 A9 W0 vfmadd213ss Vdq,Hdq,Wss
+V.2 66 A9 W1 vfmadd213sd Vdq,Hdq,Wsd
+V.2 66 AA W0 vfmsub213ps Vx,Hx,Wx
+V.2 66 AA W1 vfmsub213pd Vx,Hx,Wx
+V.2 66 AB W0 vfmsub213ss Vdq,Hdq,Wss
+V.2 66 AB W1 vfmsub213sd Vdq,Hdq,Wsd
+V.2 66 AC W0 vfnmadd213ps Vx,Hx,Wx
+V.2 66 AC W1 vfnmadd213pd Vx,Hx,Wx
+V.2 66 AD W0 vfnmadd213ss Vdq,Hdq,Wss
+V.2 66 AD W1 vfnmadd213sd Vdq,Hdq,Wsd
+V.2 66 AE W0 vfnmsub213ps Vx,Hx,Wx
+V.2 66 AE W1 vfnmsub213pd Vx,Hx,Wx
+V.2 66 AF W0 vfnmsub213ss Vdq,Hdq,Wss
+V.2 66 AF W1 vfnmsub213sd Vdq,Hdq,Wsd
+V.2 66 B6 W0 vfmaddsub231ps Vx,Hx,Wx
+V.2 66 B6 W1 vfmaddsub231pd Vx,Hx,Wx
+V.2 66 B7 W0 vfmsubadd231ps Vx,Hx,Wx
+V.2 66 B7 W1 vfmsubadd231pd Vx,Hx,Wx
+V.2 66 B8 W0 vfmadd231ps Vx,Hx,Wx
+V.2 66 B8 W1 vfmadd231pd Vx,Hx,Wx
+V.2 66 B9 W0 vfmadd231ss Vdq,Hdq,Wss
+V.2 66 B9 W1 vfmadd231sd Vdq,Hdq,Wsd
+V.2 66 BA W0 vfmsub231ps Vx,Hx,Wx
+V.2 66 BA W1 vfmsub231pd Vx,Hx,Wx
+V.2 66 BB W0 vfmsub231ss Vdq,Hdq,Wss
+V.2 66 BB W1 vfmsub231sd Vdq,Hdq,Wsd
+V.2 66 BC W0 vfnmadd231ps Vx,Hx,Wx
+V.2 66 BC W1 vfnmadd231pd Vx,Hx,Wx
+V.2 66 BD W0 vfnmadd231ss Vdq,Hdq,Wss
+V.2 66 BD W1 vfnmadd231sd Vdq,Hdq,Wsd
+V.2 66 BE W0 vfnmsub231ps Vx,Hx,Wx
+V.2 66 BE W1 vfnmsub231pd Vx,Hx,Wx
+V.2 66 BF W0 vfnmsub231ss Vdq,Hdq,Wss
+V.2 66 BF W1 vfnmsub231sd Vdq,Hdq,Wsd
+V.2 66 CF W0 vgf2p8mulb Vx,Hx,Wx
+V.2 66 DB L0 vaesimc Vdq,Wdq
+V.2 66 DC vaesenc Vx,Hx,Wx
+V.2 66 DD vaesenclast Vx,Hx,Wx
+V.2 66 DE vaesdec Vx,Hx,Wx
+V.2 66 DF vaesdeclast Vx,Hx,Wx
+# BMI1, BMI2 (general registers; vvvv is a general register)
+V.2 - F2 L0 andn Gy,By,Ey
+V.2 - F3 /1 L0 blsr By,Ey
+V.2 - F3 /2 L0 blsmsk By,Ey
+V.2 - F3 /3 L0 blsi By,Ey
+V.2 - F5 L0 bzhi Gy,Ey,By
+V.2 F3 F5 L0 pext Gy,By,Ey
+V.2 F2 F5 L0 pdep Gy,By,Ey
+V.2 F2 F6 L0 mulx Gy,By,Ey
+V.2 - F7 L0 bextr Gy,Ey,By
+V.2 66 F7 L0 shlx Gy,Ey,By
+V.2 F3 F7 L0 sarx Gy,Ey,By
+V.2 F2 F7 L0 shrx Gy,Ey,By
+
+# ---- map 3 (0F 3A) --------------------------------------------------------
+
+V.3 66 00 L1 W1 vpermq Vx,Wx,Ib
+V.3 66 01 L1 W1 vpermpd Vx,Wx,Ib
+V.3 66 02 W0 vpblendd Vx,Hx,Wx,Ib
+V.3 66 04 W0 vpermilps Vx,Wx,Ib
+V.3 66 05 W0 vpermilpd Vx,Wx,Ib
+V.3 66 06 L1 W0 vperm2f128 Vx,Hx,Wx,Ib
+V.3 66 08 vroundps Vx,Wx,Ib
+V.3 66 09 vroundpd Vx,Wx,Ib
+V.3 66 0A vroundss Vdq,Hdq,Wss,Ib
+V.3 66 0B vroundsd Vdq,Hdq,Wsd,Ib
+V.3 66 0C vblendps Vx,Hx,Wx,Ib
+V.3 66 0D vblendpd Vx,Hx,Wx,Ib
+V.3 66 0E vpblendw Vx,Hx,Wx,Ib
+V.3 66 0F vpalignr Vx,Hx,Wx,Ib
+V.3 66 14 L0 vpextrb Edb,Vdq,Ib
+V.3 66 15 L0 vpextrw Edw,Vdq,Ib
+V.3 66 16 L0 W1 vpextrq Eq,Vdq,Ib
+V.3 66 16 L0 vpextrd Ed,Vdq,Ib
+V.3 66 17 L0 vextractps Egd,Vdq,Ib
+V.3 66 18 L1 W0 vinsertf128 Vx,Hx,Wdq,Ib
+V.3 66 19 L1 W0 vextractf128 Wdq,Vx,Ib
+V.3 66 1D W0 vcvtps2ph Wxh,Vx,Ib
+V.3 66 20 L0 vpinsrb Vdq,Hdq,Edb,Ib
+V.3 66 21 L0 vinsertps Vdq,Hdq,Wss,Ib
+V.3 66 22 L0 W1 vpinsrq Vdq,Hdq,Eq,Ib
+V.3 66 22 L0 vpinsrd Vdq,Hdq,Ed,Ib
+V.3 66 30 r L0 W0 kshiftrb KG,KR,Ib
+V.3 66 30 r L0 W1 kshiftrw KG,KR,Ib
+V.3 66 31 r L0 W0 kshiftrd KG,KR,Ib
+V.3 66 31 r L0 W1 kshiftrq KG,KR,Ib
+V.3 66 32 r L0 W0 kshiftlb KG,KR,Ib
+V.3 66 32 r L0 W1 kshiftlw KG,KR,Ib
+V.3 66 33 r L0 W0 kshiftld KG,KR,Ib
+V.3 66 33 r L0 W1 kshiftlq KG,KR,Ib
+V.3 66 38 L1 W0 vinserti128 Vx,Hx,Wdq,Ib
+V.3 66 39 L1 W0 vextracti128 Wdq,Vx,Ib
+V.3 66 40 vdpps Vx,Hx,Wx,Ib
+V.3 66 41 L0 vdppd Vdq,Hdq,Wdq,Ib
+V.3 66 42 vmpsadbw Vx,Hx,Wx,Ib
+V.3 66 44 vpclmulqdq Vx,Hx,Wx,Ib | pclmul
+V.3 66 46 L1 W0 vperm2i128 Vx,Hx,Wx,Ib
+V.3 66 4A W0 vblendvps Vx,Hx,Wx,Lx
+V.3 66 4B W0 vblendvpd Vx,Hx,Wx,Lx
+V.3 66 4C W0 vpblendvb Vx,Hx,Wx,Lx
+V.3 66 60 L0 W1 vpcmpestrmq Vdq,Wdq,Ib
+V.3 66 60 L0 vpcmpestrm Vdq,Wdq,Ib
+V.3 66 61 L0 W1 vpcmpestriq Vdq,Wdq,Ib
+V.3 66 61 L0 vpcmpestri Vdq,Wdq,Ib
+V.3 66 62 L0 vpcmpistrm Vdq,Wdq,Ib
+V.3 66 63 L0 vpcmpistri Vdq,Wdq,Ib
+V.3 66 CE W1 vgf2p8affineqb Vx,Hx,Wx,Ib
+V.3 66 CF W1 vgf2p8affineinvqb Vx,Hx,Wx,Ib
+V.3 66 DF L0 vaeskeygenassist Vdq,Wdq,Ib
+V.3 F2 F0 L0 rorx Gy,Ey,Ib
+V.3 66 DE L0 W0 vsm3rnds2 Vdq,Hdq,Wdq,Ib
+# FMA4 (AMD): W0 takes the third source from ModRM.rm, W1 from is4.
+V.3 66 5C W0 vfmaddsubps Vx,Hx,Wx,Lx
+V.3 66 5C W1 vfmaddsubps Vx,Hx,Lx,Wx
+V.3 66 5D W0 vfmaddsubpd Vx,Hx,Wx,Lx
+V.3 66 5D W1 vfmaddsubpd Vx,Hx,Lx,Wx
+V.3 66 5E W0 vfmsubaddps Vx,Hx,Wx,Lx
+V.3 66 5E W1 vfmsubaddps Vx,Hx,Lx,Wx
+V.3 66 5F W0 vfmsubaddpd Vx,Hx,Wx,Lx
+V.3 66 5F W1 vfmsubaddpd Vx,Hx,Lx,Wx
+V.3 66 68 W0 vfmaddps Vx,Hx,Wx,Lx
+V.3 66 68 W1 vfmaddps Vx,Hx,Lx,Wx
+V.3 66 69 W0 vfmaddpd Vx,Hx,Wx,Lx
+V.3 66 69 W1 vfmaddpd Vx,Hx,Lx,Wx
+V.3 66 6A W0 vfmaddss Vdq,Hdq,Wss,Ldq
+V.3 66 6A W1 vfmaddss Vdq,Hdq,Ldq,Wss
+V.3 66 6B W0 vfmaddsd Vdq,Hdq,Wsd,Ldq
+V.3 66 6B W1 vfmaddsd Vdq,Hdq,Ldq,Wsd
+V.3 66 6C W0 vfmsubps Vx,Hx,Wx,Lx
+V.3 66 6C W1 vfmsubps Vx,Hx,Lx,Wx
+V.3 66 6D W0 vfmsubpd Vx,Hx,Wx,Lx
+V.3 66 6D W1 vfmsubpd Vx,Hx,Lx,Wx
+V.3 66 6E W0 vfmsubss Vdq,Hdq,Wss,Ldq
+V.3 66 6E W1 vfmsubss Vdq,Hdq,Ldq,Wss
+V.3 66 6F W0 vfmsubsd Vdq,Hdq,Wsd,Ldq
+V.3 66 6F W1 vfmsubsd Vdq,Hdq,Ldq,Wsd
+V.3 66 78 W0 vfnmaddps Vx,Hx,Wx,Lx
+V.3 66 78 W1 vfnmaddps Vx,Hx,Lx,Wx
+V.3 66 79 W0 vfnmaddpd Vx,Hx,Wx,Lx
+V.3 66 79 W1 vfnmaddpd Vx,Hx,Lx,Wx
+V.3 66 7A W0 vfnmaddss Vdq,Hdq,Wss,Ldq
+V.3 66 7A W1 vfnmaddss Vdq,Hdq,Ldq,Wss
+V.3 66 7B W0 vfnmaddsd Vdq,Hdq,Wsd,Ldq
+V.3 66 7B W1 vfnmaddsd Vdq,Hdq,Ldq,Wsd
+V.3 66 7C W0 vfnmsubps Vx,Hx,Wx,Lx
+V.3 66 7C W1 vfnmsubps Vx,Hx,Lx,Wx
+V.3 66 7D W0 vfnmsubpd Vx,Hx,Wx,Lx
+V.3 66 7D W1 vfnmsubpd Vx,Hx,Lx,Wx
+V.3 66 7E W0 vfnmsubss Vdq,Hdq,Wss,Ldq
+V.3 66 7E W1 vfnmsubss Vdq,Hdq,Ldq,Wss
+V.3 66 7F W0 vfnmsubsd Vdq,Hdq,Wsd,Ldq
+V.3 66 7F W1 vfnmsubsd Vdq,Hdq,Ldq,Wsd

@@ -1,0 +1,30 @@
+[package]
+name = "ldb-cexpr"
+description = "Verified core: C/C++ expressions over DWARF types (parse, type check, evaluate) for print and probes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3). The type model (type
+# references, DIE attributes, array dimensions, member offsets) and the
+# scalar and float text are ldb-fmt's; the layout of C++ standard-library
+# containers and smart pointers (for `v[i]`, `*p`, `o->m`) is ldb-cxx's.
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+ldb-cxx = { path = "../ldb-cxx" }
+ldb-dwarf = { path = "../ldb-dwarf" }
+ldb-fmt = { path = "../ldb-fmt" }
+
+# Tests only: the gdb oracle finds variables with ldb-scope, evaluates their
+# locations with ldb-expr and reads compiled test programs with ldb-elf.
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+ldb-expr = { path = "../ldb-expr" }
+ldb-scope = { path = "../ldb-scope" }
+ldb-symbols = { path = "../ldb-symbols" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

@@ -1,0 +1,4 @@
+# Wire-format structs and enums generated from messages.def.
+messages.h: messages.def ../tools/protoc
+	../tools/protoc --header --guard NETD_MESSAGES_H $< > $@.tmp
+	mv $@.tmp $@

@@ -77,12 +77,6 @@ theorem EMPTY_RULES_ok (n : Nat) : RulesOk n EMPTY_RULES := by
 
 /-! ## The state updates of `program.rs` -/
 
-theorem mem_set_of_mem {α : Type} {l : List α} {i : Nat} {x y : α} (h : y ∈ l.set i x) :
-    y ∈ l ∨ y = x := by
-  rcases List.mem_or_eq_of_mem_set h with h | h
-  · exact Or.inl h
-  · exact Or.inr h
-
 theorem RulesOk.set_reg {n : Nat} {rs : RuleSet} (h : RulesOk n rs) {r : RegRule}
     (hr : RegOk n r) (i : Std.Usize) : RulesOk n { rs with regs := rs.regs.set i r } := by
   refine ⟨h.1, fun y hy => ?_⟩

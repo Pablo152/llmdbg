@@ -7,12 +7,20 @@ operations, shared by every proof file about the core crates (part of `Proofs.Co
   cannot discharge on its own).
 * `ok_of_branch`/`err_of_branch`: recover the `Result` a `?` was applied to from the
   `ControlFlow` branch `step*` split on.
+* `ite_bind` and `ite_ok`: get past a `let x ← if c then a else b` (`ite_ok` keeps an `if` of
+  plain values as one value instead of splitting the proof).
+* `branch_ok`, `branch_err`, `from_residual_same`: `?` evaluated on a known `Result` (equations
+  for `simp only`, for proofs that compute exact results; not `simp` lemmas).
 * `or_shl_eq_add`: OR-ing disjoint shifted bytes is addition (for little-endian reads).
-* `exists_ok_of_spec`: a total-correctness triple stated without the WP notation.
+* `exists_ok_of_spec`: a total-correctness triple stated without the WP notation; `ok_post`
+  applies it to a known result; `spec_self_eq` adds `m = ok r` to the postcondition, so a
+  postcondition can name the value of a call.
 
-Nothing here mentions a particular crate.
+Nothing here depends on a particular crate (crates are named only as examples). It imports
+the Aeneas library, not the generated modules, so a change to a core crate rebuilds none of
+`Proofs.Common`.
 -/
-import Generated.LdbCore
+import Aeneas
 
 open Aeneas Aeneas.Std Result
 
@@ -26,6 +34,14 @@ this way, and `step*` does not go through a bind whose left side is an `if`. Rew
 lemma (and `Std.bind_ok`) before `step*`. -/
 theorem ite_bind {α β : Type} (c : Prop) [Decidable c] (a b : Result α) (f : α → Result β) :
     Std.bind (if c then a else b) f = (if c then Std.bind a f else Std.bind b f) := by
+  split <;> rfl
+
+/-- `let x ← if c then ok a else ok b` (a Rust `let x = if c { a } else { b };` with plain
+values): rewriting with this and `bind_ok` before `step*` keeps the value as an `if` term
+instead of splitting the proof in two at every such `let` (`ite_bind` does that: seven of them
+in `ldb-x86`'s `evex` gave 128 paths and a timeout). -/
+theorem ite_ok {α : Type} (c : Prop) [Decidable c] (a b : α) :
+    (if c then ok a else ok b : Result α) = ok (if c then a else b) := by
   split <;> rfl
 
 /-- `?` propagating an error of the same type. -/
@@ -54,6 +70,19 @@ theorem err_of_branch {T E : Type} {r : core.result.Result T E}
       | .Err e => cf = .Break (.Err e))
     (h : cf = .Break res) : ∃ e, r = .Err e ∧ res = .Err e := by
   cases r <;> simp_all
+
+/-- `?` on a known `Ok`/`Err` (for `simp only` when computing exact results; deliberately not
+`simp` lemmas, add `attribute [local simp]` where wanted). -/
+theorem branch_ok {T E : Type} (v : T) :
+    core.result.Result.Insts.CoreOpsTry.branch (core.result.Result.Ok v : core.result.Result T E)
+      = ok (.Continue v) := rfl
+theorem branch_err {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry.branch (core.result.Result.Err e : core.result.Result T E)
+      = ok (.Break (.Err e)) := rfl
+theorem from_residual_same {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
+      (core.convert.FromSame E) (.Err e) = ok (.Err e) := by
+  simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- OR-ing a value below `2^k` with another shifted left by `k` (in an `n`-bit type, without
 loss) adds them. -/
@@ -93,5 +122,21 @@ theorem exists_ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h : m �
   | ret x => exact ⟨x, rfl, by simpa using h⟩
   | vis e k => simp at h
   | div => simp at h
+
+/-- The postcondition of a triple holds of the value the computation is known to return. -/
+theorem ok_post {α : Type} {m : Result α} {p : α → Prop} {x : α} (h : m ⦃ p ⦄)
+    (hx : m = ok x) : p x := by
+  obtain ⟨y, hy, hp⟩ := exists_ok_of_spec h
+  rw [hx] at hy
+  have : x = y := by simpa using hy
+  subst this; exact hp
+
+/-- A total-correctness triple also records the value it computes: `m = ok r`. With it a
+postcondition can name the result of a call (`ldb-cfi`: `fde_at` returns what `entry_header`
+computes, stated as `entry_header self off = ok (.Ok h)`). -/
+theorem spec_self_eq {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) :
+    m ⦃ r => m = ok r ∧ p r ⦄ := by
+  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec h
+  rw [hx]; simpa using hp
 
 end ldb_core

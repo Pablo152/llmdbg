@@ -4,6 +4,7 @@ Proofs about the Aeneas translation of `core/ldb-inflate/src/lib.rs`
 the `Nonempty Error` instance that `step*` needs for matches with unused binders (see
 `Proofs/LdbBytes/Read.lean`).
 -/
+import Generated.LdbInflate
 import Proofs.Common
 
 open Aeneas Aeneas.Std Result

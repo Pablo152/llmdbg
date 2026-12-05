@@ -3,11 +3,10 @@ Axiom check for `ldb-bytes` (run by `lake build`, so by `scripts/check.sh`): eve
 listed, and every declaration of the proof modules under `Proofs.LdbBytes` (and the shared `Proofs.Common`), depends only on
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 Add the main theorems of each new proof file of the crate to the list. Files of other
-crates go in their own `AxiomCheck/<Crate>.lean`; the gate picks every file here up.
+crates go in their own `AxiomCheck/<Crate>.lean`, imported by `proofs/AxiomCheck.lean`.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbBytes.Leb128
-import Proofs.LdbBytes.Read
+import Proofs.LdbBytes
 
 -- LEB128: totality, functional specifications, round trips (Proofs/LdbBytes/Leb128.lean)
 #assert_standard_axioms

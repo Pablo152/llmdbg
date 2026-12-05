@@ -38,7 +38,7 @@ theorem table_layout.spec (data : Slice Std.U8) (table : Std.Usize) (count : Std
     ⦃ (_ : core.result.Result (Std.Usize × Bool) Error) => True ⦄ := by
   unfold table_layout
   step_auto
-  all_goals cfi_finish
+  all_goals finish_auto
 
 @[step]
 theorem EhFrameHdr.parse.spec (data : Slice Std.U8) (address : Std.U64) (address_size : Std.U8) :
@@ -64,7 +64,7 @@ theorem EhFrameHdr.entry.spec (self : EhFrameHdr) (i : Std.U64) :
   unfold EhFrameHdr.entry
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- Invariant of the binary search: `lo ≤ hi ≤ fde_count`. -/
 def SearchInv (n : Std.U64) (st : Std.U64 × Std.U64) : Prop :=
@@ -84,7 +84,7 @@ theorem EhFrameHdr.count_at_most_loop.body.spec (s : Slice Std.U8)
   unfold EhFrameHdr.count_at_most_loop.body LoopPost SearchPost SearchInv
   step_auto
   all_goals (try resolve_branches)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- **The binary search** terminates, and its result is at most `fde_count`. -/
 @[step]
@@ -104,7 +104,7 @@ theorem EhFrameHdr.lookup.spec (self : EhFrameHdr) (pc : Std.U64) :
   step_auto
   all_goals (try resolve_branches)
   all_goals (try simp only [SearchPost] at *)
-  all_goals cfi_finish
+  all_goals finish_auto
 
 /-- **`find_fde`**: `some off` only for an FDE at `off` in `eh_frame` that covers `pc`. -/
 @[step]
@@ -114,7 +114,7 @@ theorem find_fde.spec (hdr : EhFrameHdr) (eh_frame : FrameSection) (pc : Std.U64
   step_auto
   all_goals (try resolve_branches)
   all_goals (try simp only [LinearPost] at *)
-  all_goals (try cfi_finish)
+  all_goals (try finish_auto)
   all_goals exact ⟨_, _, r2_post.1, b_post.mp ‹_›⟩
 
 end ldb_core.ldb_cfi.hdr

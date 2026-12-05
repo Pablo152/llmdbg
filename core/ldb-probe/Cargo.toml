@@ -1,0 +1,15 @@
+[package]
+name = "ldb-probe"
+description = "Verified core: experiment specs, the per-hit probe state machine and bounded aggregation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No dependencies: the crate works on numbers and bytes the shell gives it.
+[dependencies]
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

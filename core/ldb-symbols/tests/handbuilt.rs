@@ -335,6 +335,56 @@ fn unterminated_and_empty_units() {
     }
 }
 
+/// A GNU DWARF 4 skeleton (`DW_AT_GNU_dwo_name`, no children) is a skeleton; the split
+/// unit of its `.dwo` file carries the same attribute but has children: it is walked.
+#[test]
+fn gnu_split_unit_is_not_a_skeleton() {
+    let mut a = Asm::new();
+    let decl = |a: &mut Asm, code: u64, tag: u64, ch: bool, specs: &[(u64, u64)]| {
+        a.uleb(code).uleb(tag).u8(ch as u8);
+        for &(n, f) in specs {
+            a.uleb(n).uleb(f);
+        }
+        a.u8(0).u8(0);
+    };
+    decl(&mut a, 1, DW_TAG_compile_unit, true, &[(DW_AT_GNU_dwo_name, DW_FORM_string), (DW_AT_GNU_dwo_id, DW_FORM_data8)]);
+    decl(&mut a, 2, DW_TAG_subprogram, false, &[(DW_AT_name, DW_FORM_string), (DW_AT_low_pc, DW_FORM_addr), (DW_AT_high_pc, DW_FORM_data4)]);
+    decl(&mut a, 3, DW_TAG_compile_unit, false, &[(DW_AT_GNU_dwo_name, DW_FORM_string), (DW_AT_GNU_dwo_id, DW_FORM_data8), (DW_AT_low_pc, DW_FORM_addr), (DW_AT_high_pc, DW_FORM_data4)]);
+    a.u8(0);
+    let ab = a.0;
+    // The skeleton.
+    let mut k = Asm::new();
+    k.u32(0).u16(4).u32(0).u8(8);
+    k.uleb(3).cstr("x.dwo").u64(0x1234).u64(0x1000).u32(0x40);
+    let len = (k.len() - 4) as u32;
+    k.patch32(0, len);
+    let rs = scan_with(&k.0, &ab, 0, 8, 8).unwrap();
+    match rs[0] {
+        Record::Unit(u) => assert_eq!(u.flags & (UF_NEEDS_DWO | UF_HAS_DWO_ID), UF_NEEDS_DWO | UF_HAS_DWO_ID, "{u:?}"),
+        _ => panic!("{rs:?}"),
+    }
+    assert!(!rs.iter().any(|r| matches!(r, Record::Entity(_))), "{rs:?}");
+    // The split unit.
+    let mut d = Asm::new();
+    d.u32(0).u16(4).u32(0).u8(8);
+    d.uleb(1).cstr("x.dwo").u64(0x1234);
+    let f = d.len();
+    d.uleb(2).cstr("f").u64(0x1000).u32(0x20);
+    d.u8(0);
+    let len = (d.len() - 4) as u32;
+    d.patch32(0, len);
+    let rs = scan_with(&d.0, &ab, 0, 8, 8).unwrap();
+    match rs[0] {
+        Record::Unit(u) => {
+            assert_eq!(u.flags & UF_NEEDS_DWO, 0, "{u:?}");
+            assert!(u.flags & UF_HAS_DWO_ID != 0 && u.dwo_id == 0x1234, "{u:?}");
+        }
+        _ => panic!("{rs:?}"),
+    }
+    let e = ent(&rs, f);
+    assert!(e.class == CLASS_FUNCTION && e.low == 0x1000 && e.high == 0x1020, "{e:?}");
+}
+
 fn random_name(r: &mut Rng) -> NameRef {
     if r.below(3) == 0 {
         return NO_NAME;

@@ -4,13 +4,10 @@ listed, and every declaration of the proof modules under `Proofs.LdbX86`, depend
 `propext`, `Classical.choice` and `Quot.sound`; otherwise this file fails to build.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbX86.Total
+import Proofs.LdbX86
 
 -- Proofs/LdbX86/Util.lean
 #assert_standard_axioms
-  ldb_core.u8_cast_usize_lt
-  ldb_core.table_index_u8
-  ldb_core.table_index_of_eq
   ldb_core.ldb_x86.from_residual_read_spec
   ldb_core.ldb_x86.Encoding.Insts.CoreCmpPartialEqEncoding.eq.spec
   ldb_core.ldb_x86.decode.MAX_LEN_val
@@ -22,7 +19,6 @@ import Proofs.LdbX86.Total
   ldb_core.ldb_x86.tables.IMM_W_val
   ldb_core.ldb_x86.tables.IMM_Z_val
   ldb_core.ldb_x86.flow.NO_REG_val
-  ldb_core.ite_ok
 
 -- Proofs/LdbX86/Decode.lean
 #assert_standard_axioms
@@ -81,7 +77,6 @@ import Proofs.LdbX86.Total
 
 -- Proofs/LdbX86/Flow.lean
 #assert_standard_axioms
-  ldb_core.ldb_x86.flow.wrap_add
   ldb_core.ldb_x86.flow.is_legacy.spec
   ldb_core.ldb_x86.flow.next_address.spec
   ldb_core.ldb_x86.flow.short_branch.spec

@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>llmdbg live</title>
+<link rel="icon" href="data:,">
+<style nonce="__CSP_NONCE__">
+/* The live viewer of docs/viz-design.html. One file, no build step, no network requests:
+   system font stacks only. Memory-region colours follow the pwndbg convention: code, stack,
+   heap, data. */
+:root {
+  color-scheme: dark;
+  --bg: #10141b;
+  --panel: #161b24;
+  --panel-2: #1c2230;
+  --rule: #283042;
+  --ink: #d9dfe9;
+  --muted: #8d97a8;
+  --faint: #5f697b;
+  --accent: #e9a23b;
+  --accent-bg: rgba(233, 162, 59, 0.14);
+  --addr: #6cc7dc;
+  --code: #f08a72;
+  --stack: #e2c461;
+  --heap: #72b2ef;
+  --data: #c2a5fb;
+  --anon: #9fb4c8;
+  --str: #94d38c;
+  --bad: #ff6f6f;
+  --bad-bg: rgba(255, 111, 111, 0.12);
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+  --font-body: system-ui, -apple-system, "Segoe UI", "IBM Plex Sans", "Noto Sans", "DejaVu Sans", Helvetica, Arial, sans-serif;
+  --font-display: "IBM Plex Sans Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #0d1117; color: var(--ink); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.app { min-width: 1180px; min-height: 100%; display: flex; flex-direction: column; }
+.topbar { display: flex; align-items: center; gap: 18px; padding: 8px 14px; border-bottom: 1px solid var(--rule); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+.brand { font-family: var(--font-display); font-size: 15px; letter-spacing: 0.02em; font-weight: 600; }
+.brand b { color: var(--accent); }
+.topbar .meta { color: var(--muted); }
+.conn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.conn.ok { color: var(--str); }
+.conn.ok::before { background: var(--str); box-shadow: 0 0 0 3px rgba(148, 211, 140, 0.18); }
+.conn.wait { color: var(--accent); }
+.conn.wait::before { background: var(--accent); animation: blink 1s steps(2, start) infinite; }
+.conn.bad { color: var(--bad); }
+.conn.bad::before { background: var(--bad); }
+@keyframes blink { to { visibility: hidden; } }
+.replay { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+.replay .chip { padding: 0 6px; }
+.topbar .ro { margin-left: auto; color: var(--muted); border: 1px solid var(--rule); padding: 1px 8px; border-radius: 10px; }
+.appbody { display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0; }
+.rail { border-right: 1px solid var(--rule); background: var(--panel); display: flex; flex-direction: column; }
+.rail h5, .pane h4 { margin: 0; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.rail h5 { padding: 12px 12px 6px; }
+.sess { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-left: 3px solid transparent; border-bottom: 1px solid var(--rule); width: 100%; }
+.sess:hover { background: var(--panel-2); }
+.sess[aria-current="true"] { border-left-color: var(--accent); background: var(--panel-2); }
+.sess .n { font-weight: 600; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sess .n .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess .w { color: var(--muted); overflow-wrap: anywhere; }
+.sess.closed .n .nm { color: var(--muted); }
+.pill { display: inline-block; font-size: 10.5px; padding: 0 7px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; font-weight: 400; }
+.pill.stopped { color: var(--accent); }
+.pill.running { color: var(--str); }
+.pill.fault { color: var(--bad); }
+.pill.ill, .pill.closed { color: var(--faint); }
+.railnone { padding: 10px 12px; color: var(--muted); }
+.railfoot { margin-top: auto; padding: 10px 12px; color: var(--faint); border-top: 1px solid var(--rule); font-size: 11px; }
+.mainv { display: flex; flex-direction: column; min-width: 0; }
+.shead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 10px 14px 6px; }
+.shead .bin { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.shead .k { color: var(--muted); }
+.stopline { padding: 0 14px 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; min-height: 26px; }
+.stopline .ev { color: var(--accent); font-weight: 600; }
+.stopline .why.bad { color: var(--bad); }
+.hist { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--panel); flex-wrap: wrap; }
+.hist .lbl { color: var(--faint); margin-right: 4px; }
+.hist .run { color: var(--faint); padding: 0 4px 0 10px; border-left: 1px solid var(--rule); }
+.hist .run.first { border-left: 0; padding-left: 0; }
+.chip { border: 1px solid var(--rule); border-radius: 3px; padding: 1px 8px; color: var(--muted); white-space: nowrap; }
+.chip:hover { color: var(--ink); border-color: var(--muted); }
+.chip[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.chip.nosnap { border-style: dashed; }
+.chip.livechip { margin-left: auto; }
+.chip[disabled] { opacity: 0.45; cursor: default; }
+.banner { display: none; padding: 6px 14px; background: var(--accent-bg); color: var(--accent); border-bottom: 1px solid var(--rule); }
+.banner.on { display: block; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.banner.info { background: var(--panel); color: var(--muted); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.3fr) minmax(0, 1fr); }
+.pane { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; display: flex; flex-direction: column; }
+.pane:nth-child(3n) { border-right: 0; }
+.pane h4 { padding: 8px 12px 4px; display: flex; justify-content: space-between; gap: 8px; }
+.pane h4 span { text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane .bd { padding: 2px 12px 10px; overflow: auto; max-height: 470px; }
+.row { display: flex; gap: 8px; white-space: pre; }
+.mut { color: var(--muted); }
+.fnt { color: var(--faint); }
+.ad { color: var(--addr); }
+.c-code { color: var(--code); }
+.c-stack { color: var(--stack); }
+.c-heap { color: var(--heap); }
+.c-data { color: var(--data); }
+.c-anon { color: var(--anon); }
+.c-str { color: var(--str); }
+.c-bad { color: var(--bad); }
+.c-unk { color: var(--faint); font-style: italic; }
+.reg { display: grid; grid-template-columns: 62px 140px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.reg .nm { color: var(--muted); }
+.reg.chg .nm, .reg.chg .v { color: var(--accent); }
+.reg.chg { background: var(--accent-bg); }
+.reg > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.regnote { margin-top: 6px; color: var(--muted); white-space: normal; }
+.dis { display: grid; grid-template-columns: 12px 116px 150px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.dis.cur { background: var(--accent-bg); }
+.dis.cur .mk { color: var(--accent); }
+.dis .by { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.dis .bp { color: var(--bad); }
+.dis .op { overflow: hidden; text-overflow: ellipsis; }
+.op { color: var(--ink); }
+.op b { color: var(--data); font-weight: 400; }
+.flow { color: var(--muted); }
+.flow.br { color: var(--data); }
+.flow.bad { color: var(--bad); }
+.cm { color: var(--faint); }
+.fault { margin: 4px 0 6px; padding: 6px 8px; border-left: 2px solid var(--bad); background: var(--bad-bg); color: var(--bad); white-space: normal; }
+.sys { margin: 4px 0 6px; padding: 6px 8px; border-left: 2px solid var(--accent); background: var(--accent-bg); color: var(--accent); white-space: normal; overflow-wrap: anywhere; }
+.src { display: grid; grid-template-columns: 14px 34px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.src .ln { color: var(--faint); text-align: right; }
+.src.cur { background: var(--accent-bg); }
+.src.cur .mk, .src.cur .ln { color: var(--accent); }
+.stk { display: grid; grid-template-columns: 38px 40px 100px 128px minmax(0, 1fr); gap: 6px; white-space: pre; }
+.stk .fr { color: var(--faint); }
+.stk.edge { border-top: 1px dashed var(--rule); }
+.stk.edge .fr { color: var(--muted); }
+.stk .off { color: var(--faint); }
+.stk > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.frm { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 2px 4px; border-left: 2px solid transparent; width: 100%; }
+.frm:hover { background: var(--panel-2); }
+.frm[aria-pressed="true"] { border-left-color: var(--accent); background: var(--panel-2); }
+.frm .id { color: var(--muted); }
+.frm .fn { color: var(--ink); font-weight: 600; }
+.frm .inl { color: var(--faint); }
+.frm.below { opacity: 0.6; }
+.badge { font-size: 10px; padding: 0 5px; border-radius: 2px; border: 1px solid var(--rule); color: var(--faint); margin-left: 6px; }
+.badge.h { color: var(--accent); border-color: var(--accent); }
+.thr { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 0 6px; }
+.var { white-space: pre-wrap; word-break: break-all; }
+.var .vn { color: var(--ink); font-weight: 600; }
+.vsec { color: var(--faint); margin-top: 6px; }
+.dock { display: flex; flex-direction: column; min-height: 250px; flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 6px 14px 0; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.tab { padding: 5px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; color: var(--muted); }
+.tab[aria-selected="true"] { background: #0d1117; border-color: var(--rule); color: var(--ink); margin-bottom: -1px; }
+.tab .cnt { color: var(--faint); margin-left: 4px; }
+.tabbody { padding: 10px 14px 14px; max-height: 46vh; min-height: 200px; overflow: auto; }
+.act { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+.act:last-child { border-bottom: 0; }
+.act .cmd { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.act .cmd .c { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.act .cmd .at { color: var(--faint); }
+.act pre { margin: 4px 0 0 0; padding: 6px 8px; background: var(--panel); border-left: 2px solid var(--rule); white-space: pre-wrap; word-break: break-word; font: inherit; color: var(--ink); }
+.act.err pre { border-left-color: var(--bad); }
+.act.note pre { border-left-color: var(--str); color: var(--str); }
+.act.cur { background: var(--accent-bg); }
+.act.run .c::after { content: " (running)"; color: var(--str); font-weight: 400; }
+.tree { white-space: pre; }
+.tree .node { color: var(--ink); }
+.tree .stopn { color: var(--accent); cursor: pointer; }
+.tree .stopn:hover { text-decoration: underline; }
+.tree .stopn.sel { text-decoration: underline; }
+.tree .cmds { color: var(--faint); }
+.tree .stopm { color: var(--accent); cursor: pointer; }
+.tree .probem { color: var(--accent); }
+.mini { color: var(--faint); margin-bottom: 4px; }
+.more { color: var(--addr); text-decoration: underline; margin: 6px 0; }
+.bpt { display: grid; grid-template-columns: 44px minmax(120px, 1fr) 136px minmax(0, 2fr) 70px; gap: 8px; white-space: pre; }
+.bpt > span { overflow: hidden; text-overflow: ellipsis; }
+.empty { color: var(--muted); padding: 24px 14px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="topbar">
+    <span class="brand"><b>llmdbg</b> live</span>
+    <span class="meta" id="tb-meta">no sessions yet</span>
+    <span class="conn wait" id="conn" role="status" aria-live="polite">connecting</span>
+    <span class="replay" id="replay" hidden></span>
+    <span class="ro" id="ro">read-only</span>
+  </div>
+  <div class="appbody">
+    <aside class="rail" aria-label="sessions">
+      <h5>sessions on this machine</h5>
+      <div id="rail"></div>
+      <div class="railfoot" id="railfoot">the hub scans session directories every second; closed sessions stay listed until the hub exits</div>
+    </aside>
+    <section class="mainv" aria-label="selected session">
+      <div class="shead" id="shead"></div>
+      <div class="stopline" id="stopline"></div>
+      <div class="hist" id="hist"></div>
+      <div class="banner" id="banner"></div>
+      <div class="grid">
+        <div class="pane"><h4>registers <span id="h-regs"></span></h4><div class="bd" id="p-regs"></div></div>
+        <div class="pane"><h4>code <span id="h-dis"></span></h4><div class="bd" id="p-dis"></div></div>
+        <div class="pane"><h4>source <span id="h-src"></span></h4><div class="bd" id="p-src"></div></div>
+        <div class="pane"><h4>stack <span id="h-stk"></span></h4><div class="bd" id="p-stk"></div></div>
+        <div class="pane"><h4>backtrace <span id="h-bt"></span></h4><div class="bd" id="p-bt"></div></div>
+        <div class="pane"><h4>variables <span id="h-var"></span></h4><div class="bd" id="p-var"></div></div>
+      </div>
+      <div class="dock">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="tabbody" id="tabbody" role="tabpanel"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__">
+"use strict";
+/* The live viewer. Data flows one way: the hub's Server-Sent Events stream (or, in fixture
+   mode, a private replay of a recording) is folded into the model below, and the panes
+   re-render from it. Nothing here can send anything to a debugger: the only requests are
+   GETs of the stream and of stored snapshots. */
+
+const $ = (id) => document.getElementById(id);
+/* Replaces an element's content only when it changed, so a re-render keeps the reader's
+   scroll position and text selection, and clicks are handled by delegation (below). */
+function setHTML(el, h) { if (el._h === h) return false; el._h = h; el.innerHTML = h; return true; }
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const MAX_COMMANDS = 2000, MAX_SNAPS = 50, MAX_OUTPUT = 2000, SHOW_COMMANDS = 200;
+
+const params = new URLSearchParams(location.search);
+const FIXTURE = params.get("fixture");
+const SPEED = params.get("speed") || "1";
+if (params.has("token")) {
+  // The hub has set its cookie; keep the token out of the address bar and history.
+  params.delete("token");
+  const q = params.toString();
+  history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+}
+
+/* ---------------- model ---------------- */
+const M = { hub: null, lastId: null, sessions: new Map(), replay: {} };
+const U = { sid: null, auto: true, stop: null, live: true, thread: null, frame: null, tab: "activity", showAll: false, pending: new Set(), missing: new Set() };
+
+function newSession(h) {
+  return Object.assign({ runs: [], stops: [], commands: [], breakpoints: null, modules: null, output: [], notes: [], snaps: new Map(), snapIds: [], paths: [], experiments: [] }, h);
+}
+function header(S, h) {
+  for (const k of ["id","name","daemon","dir","source","status","seq","first_ts","last_ts","hello","state","heartbeat","capped","current_stop","current_run","running","latest_stop","stops_total","commands_total","notes_total","experiments_total","experiment_running","resyncs"]) if (k in h) S[k] = h[k];
+}
+function fromFull(f) {
+  const S = newSession({});
+  header(S, f);
+  S.runs = f.runs || []; S.stops = f.stops || []; S.commands = f.commands || [];
+  S.commands_dropped = f.commands_dropped || 0; S.stops_dropped = f.stops_dropped || 0; S.output_dropped = f.output_dropped || 0;
+  S.breakpoints = f.breakpoints; S.modules = f.modules; S.output = f.output || []; S.notes = f.notes || [];
+  S.snapIds = f.snapshots || []; S.paths = f.paths || []; S.experiments = f.experiments || [];
+  if (f.latest_snapshot) S.snaps.set(f.latest_snapshot.event, f.latest_snapshot.snapshot);
+  return S;
+}
+function upsert(list, item, key) {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i][key] === item[key]) { list[i] = item; return false; }
+  list.push(item); return true;
+}
+function sess(d) {
+  let S = M.sessions.get(d.s);
+  if (!S) { S = newSession({ id: d.s, name: d.s }); M.sessions.set(d.s, S); }
+  return S;
+}
+
+const apply = {
+  reset(d) {
+    M.sessions = new Map();
+    for (const f of d.sessions) M.sessions.set(f.id, fromFull(f));
+    U.pending.clear(); U.missing.clear();
+    if (U.sid && !M.sessions.has(U.sid)) U.sid = null;
+    if (U.sid) { const S = M.sessions.get(U.sid); if (U.live || !S.stops.some((s) => s.event === U.stop)) { U.stop = latestStop(S); U.live = true; } }
+  },
+  session(d) { const S = sess(d); const before = S.latest_stop; header(S, d.session); if (S.id === U.sid && S.latest_stop !== before) followLive(S); },
+  run(d) { upsert(sess(d).runs, d.run, "n"); },
+  stop(d) {
+    const S = sess(d);
+    upsert(S.stops, d.stop, "event");
+    if (S.id === U.sid) followLive(S);
+  },
+  command(d) {
+    const S = sess(d);
+    if (upsert(S.commands, d.command, "id") && S.commands.length > MAX_COMMANDS) { S.commands.shift(); S.commands_dropped = (S.commands_dropped || 0) + 1; }
+  },
+  snapshot(d) {
+    const S = sess(d);
+    S.snaps.delete(d.event); S.snaps.set(d.event, d.snapshot);
+    while (S.snaps.size > MAX_SNAPS) S.snaps.delete(S.snaps.keys().next().value);
+    if (!S.snapIds.includes(d.event)) { S.snapIds.push(d.event); if (S.snapIds.length > MAX_SNAPS) S.snapIds.shift(); }
+    const st = S.stops.find((s) => s.event === d.event); if (st) st.snapshot = true;
+  },
+  paths(d) { sess(d).paths = d.paths; },
+  experiment(d) { const S = sess(d); S.experiments.push(d.experiment); if (S.experiments.length > 64) S.experiments.shift(); },
+  breakpoints(d) { sess(d).breakpoints = d.breakpoints; },
+  modules(d) { sess(d).modules = d.modules; },
+  output(d) { const S = sess(d); S.output.push(d.output); if (S.output.length > MAX_OUTPUT) { S.output.shift(); S.output_dropped = (S.output_dropped || 0) + 1; } },
+  note(d) { sess(d).notes.push(d.note); },
+  replay(d) { M.replay[d.fixture] = d; },
+};
+
+function latestStop(S) { return S.stops.length ? S.stops[S.stops.length - 1].event : null; }
+function followLive(S) {
+  if (U.live) { const l = latestStop(S); if (l !== U.stop) { U.stop = l; U.thread = null; U.frame = null; } }
+}
+
+/* ---------------- connection ---------------- */
+let es = null, retryTimer = null;
+function setConn(cls, text) { const c = $("conn"); c.className = "conn " + cls; c.textContent = text; }
+
+function connect() {
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  const q = new URLSearchParams();
+  if (FIXTURE) { q.set("fixture", FIXTURE); q.set("speed", SPEED); }
+  else if (M.lastId !== null) q.set("since", M.lastId);
+  es = new EventSource("/api/v1/stream" + (q.toString() ? "?" + q : ""));
+  es.addEventListener("open", () => setConn("ok", FIXTURE ? "replaying" : "connected"));
+  es.addEventListener("error", () => {
+    if (es.readyState === EventSource.CLOSED) {
+      setConn("bad", "disconnected");
+      diagnose();
+      retryTimer = setTimeout(connect, 2000);
+    } else setConn("wait", "reconnecting");
+  });
+  es.addEventListener("hello", (e) => {
+    const h = JSON.parse(e.data);
+    if (M.hub && h.hub !== M.hub && h.resume) {
+      // A different hub answered (it was restarted): its ids mean something else.
+      M.hub = null; M.lastId = null; es.close(); connect(); return;
+    }
+    M.hub = h.hub;
+    setConn("ok", FIXTURE ? "replaying" : "connected");
+  });
+  for (const k of Object.keys(apply)) {
+    es.addEventListener(k, (e) => {
+      if (e.lastEventId) M.lastId = e.lastEventId;
+      let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+      apply[k](d);
+      schedule();
+    });
+  }
+}
+function diagnose() {
+  if (FIXTURE) return;
+  fetch("/api/v1/sessions", { credentials: "same-origin", cache: "no-store" }).then((r) => {
+    if (r.status === 403) setConn("bad", "disconnected: the hub no longer accepts this page's token (restarted?); open the URL that `ldb viz` prints");
+  }).catch(() => setConn("bad", "disconnected: the hub is not running; `ldb viz` starts it"));
+}
+
+let scheduled = false;
+function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; render(); }); } }
+
+/* ---------------- derived data ---------------- */
+function sessionsInOrder() {
+  const all = [...M.sessions.values()];
+  const rank = (S) => (S.status === "closed" ? 1 : 0);
+  return all.sort((a, b) => rank(a) - rank(b) || (a.first_ts || 0) - (b.first_ts || 0) || (a.id < b.id ? -1 : 1));
+}
+function curSession() { return U.sid ? M.sessions.get(U.sid) : null; }
+function stopObj(S, ev) { return S.stops.find((s) => s.event === ev) || null; }
+function stopTitle(st) {
+  if (!st) return "";
+  const d = st.data || {}, x = d.detail || {};
+  switch (d.reason) {
+    case "signal": return x.signal || "signal";
+    case "breakpoint": return "breakpoint" + (x.breakpoints && x.breakpoints.length ? " " + x.breakpoints.map((b) => b.id).join(",") : "");
+    case "exited": return "exited" + (x.code !== undefined ? " " + x.code : "");
+    case "killed": return "killed" + (x.signal ? " " + x.signal : "");
+    default: return d.reason || "stop";
+  }
+}
+function stopBad(st) { const r = st && st.data && st.data.reason; return r === "signal" || r === "killed"; }
+function stopRest(st) {
+  const t = (st.data && st.data.text) || "";
+  return t.startsWith(st.event + " ") ? t.slice(st.event.length + 1) : t;
+}
+function argvText(c) {
+  const a = c.start && c.start.argv;
+  if (!a) return "ldb (command " + c.id + ")";
+  return "ldb " + a.map((x) => (/^[A-Za-z0-9_./:@%+=,-]+$/.test(x) ? x : "'" + x.replace(/'/g, "'\\''") + "'")).join(" ");
+}
+function isNote(c) { return c.start && c.start.argv && c.start.argv[0] === "note"; }
+function fmtSecs(s) { return s == null ? "" : s < 10 ? s.toFixed(1) + " s" : Math.round(s) + " s"; }
+function hexTail(a) { return a && a.length > 14 ? a.slice(-12) : a; }
+function spacedBytes(b) { return (b || "").replace(/(..)(?=.)/g, "$1 "); }
+
+/* the text after a value: what a pointer annotation says */
+function annText(a) {
+  if (!a) return "";
+  const parts = [];
+  if (a.note) parts.push(a.note);
+  if (a.flags !== undefined) parts.push(a.flags);
+  if (a.syscall) parts.push(a.syscall);
+  let where = a.sym || "";
+  if (!where && a.map !== undefined) where = a.thread && (a.region === "stack") ? "[" + a.thread + " stack]" : a.map === "" ? "anon" + (a.perms ? " (" + a.perms + ")" : "") : a.map;
+  else if (where && a.thread && a.region === "stack") where += " [" + a.thread + " stack]";
+  if (where) parts.push(where);
+  if (a.src) parts.push("(" + a.src + ")");
+  if (a.str !== undefined) parts.push(JSON.stringify(a.str));
+  if (a.deref) parts.push("◂ " + a.deref);
+  return parts.join(" ");
+}
+function annClass(a) {
+  if (!a) return "";
+  if (a.note) return "c-bad";
+  if (a.str !== undefined && a.region !== "code") return "c-str";
+  return a.region ? "c-" + a.region : "";
+}
+
+/* ---------------- rendering ---------------- */
+function render() {
+  // Until the reader picks a session, show the first live one (a page opened before the
+  // agent starts moves to its session when it appears), else the first listed.
+  const cur = curSession();
+  if (!cur || (U.auto && cur.status === "closed")) {
+    const list = sessionsInOrder();
+    const pick = list.find((S) => S.status !== "closed") || list[0];
+    if (pick && (!cur || pick.id !== cur.id)) { U.sid = pick.id; U.live = true; U.stop = latestStop(pick); U.thread = null; U.frame = null; }
+  }
+  renderTop();
+  renderRail();
+  const S = curSession();
+  if (!S) { renderEmpty(); return; }
+  if (U.stop && !stopObj(S, U.stop)) { U.stop = latestStop(S); U.live = true; }
+  renderHead(S);
+  renderPanes(S);
+  renderDock(S);
+}
+
+/* Clicks, by delegation: the containers keep their listeners across re-renders. */
+function on(id, sel, f) {
+  $(id).addEventListener("click", (e) => { const x = e.target.closest(sel); if (x && $(id).contains(x)) f(x, e); });
+}
+on("rail", ".sess[data-sid]", (x) => { U.auto = false; selectSession(x.dataset.sid); });
+on("hist", "[data-stop]", (x) => selectStop(x.dataset.stop));
+on("hist", "[data-live]", () => { const S = curSession(); if (S) { U.live = true; selectStop(latestStop(S)); } });
+on("p-bt", "[data-thr]", (x) => { U.thread = x.dataset.thr; U.frame = null; render(); });
+on("p-bt", "[data-frame]", (x) => { U.frame = x.dataset.frame; render(); });
+on("tabs", "[data-tab]", (x) => { U.tab = x.dataset.tab; render(); });
+on("tabbody", "[data-stop]", (x) => selectStop(x.dataset.stop));
+on("tabbody", "[data-more]", () => { U.showAll = true; render(); });
+on("replay", "[data-speed]", (x) => { const p = new URLSearchParams(location.search); p.set("speed", x.dataset.speed); location.search = p.toString(); });
+$("tabbody").addEventListener("keydown", (e) => {
+  const x = e.target.closest("[data-stop]");
+  if (x && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectStop(x.dataset.stop); }
+});
+
+function renderTop() {
+  const all = [...M.sessions.values()];
+  const live = all.filter((S) => S.status !== "closed");
+  const n = (st) => live.filter((S) => S.state && S.state.state === st).length;
+  const bits = [all.length + (all.length === 1 ? " session" : " sessions")];
+  if (n("stopped")) bits.push(n("stopped") + " stopped");
+  if (n("running")) bits.push(n("running") + " running");
+  if (all.length - live.length) bits.push(all.length - live.length + " closed");
+  $("tb-meta").textContent = all.length ? bits.join(" · ") : "no sessions yet";
+  $("ro").textContent = "read-only · " + location.host;
+  if (FIXTURE) {
+    const r = $("replay");
+    r.hidden = false;
+    const done = FIXTURE.split(",").every((f) => M.replay[f]);
+    const speeds = ["1", "4", "16", "max"];
+    setHTML(r, `fixture ${esc(FIXTURE)} ` + speeds.map((s) => `<button class="chip" data-speed="${s}" aria-pressed="${s === SPEED}">${s === "max" ? "max" : s + "×"}</button>`).join("") +
+      ` <button class="chip" data-speed="${esc(SPEED)}" aria-pressed="false">restart</button> <span id="replay-state">${done ? "replay finished" : "replaying…"}</span>`);
+  }
+}
+
+function pillFor(S) {
+  const st = S.state || {};
+  if (S.status === "reconnecting") return `<span class="pill stopped">reconnecting</span>`;
+  if (S.status === "closed" && (!S.state || st.state === "closed" || S.source === "history")) return `<span class="pill closed">closed</span>`;
+  switch (st.state) {
+    case "running": return `<span class="pill running">running</span>`;
+    case "busy": return `<span class="pill running">busy</span>`;
+    case "stopped": {
+      const so = stopObj(S, st.event);
+      return `<span class="pill ${stopBad(so) || /^SIG/.test(st.reason || "") ? "fault" : "stopped"}">${esc((st.event || "") + " " + (st.reason || (so ? stopTitle(so) : "")))}</span>`;
+    }
+    case "exited": return `<span class="pill ill">${esc(st.reason || "exited")}</span>`;
+    case "loaded": return `<span class="pill ill">not started</span>`;
+    case "none": return `<span class="pill ill">no program</span>`;
+    default: return `<span class="pill ill">${esc(st.state || "…")}</span>`;
+  }
+}
+function whereFor(S) {
+  const st = S.state || {};
+  if (st.state === "running" && S.heartbeat) {
+    const h = S.heartbeat;
+    return fmtSecs(h.elapsed) + (h.remaining != null ? " of " + fmtSecs(h.elapsed + h.remaining) + " deadline" : " elapsed") + (h.cpu != null ? " · CPU " + fmtSecs(h.cpu) : "");
+  }
+  if (st.state === "running") return "running " + (st.busy ? st.busy.cmd : "");
+  const so = stopObj(S, st.event || S.latest_stop);
+  if (so && so.data) return so.data.where || so.data.text || "";
+  if (st.program) return st.program.split("/").pop();
+  return "";
+}
+
+function renderRail() {
+  const list = sessionsInOrder();
+  if (!list.length) {
+    setHTML($("rail"), `<div class="railnone">${FIXTURE ? "waiting for the replay to start…" : "No sessions yet. Each <code>ldb</code> session appears here within a second of its daemon starting."}</div>`);
+    return;
+  }
+  const names = {};
+  list.forEach((S) => { names[S.name] = (names[S.name] || 0) + 1; });
+  setHTML($("rail"), list.map((S) => {
+    const life = names[S.name] > 1 ? ` <span class="fnt">· ${esc(S.daemon.split("-")[0])}</span>` : "";
+    const extra = `${S.commands_total || 0} commands · ${S.notes_total || 0} notes${S.status === "closed" ? " · " + (S.source === "history" ? "from events.jsonl" : "daemon gone") : ""}`;
+    return `<button class="sess${S.status === "closed" ? " closed" : ""}" data-sid="${esc(S.id)}" aria-current="${S.id === U.sid}"><span class="n"><span class="nm">${esc(S.name)}${life}</span>${pillFor(S)}</span><span class="w">${esc(whereFor(S))}</span><span class="w fnt">${extra}</span></button>`;
+  }).join(""));
+}
+
+function selectSession(sid) {
+  const S = M.sessions.get(sid); if (!S) return;
+  U.sid = sid; U.live = true; U.stop = latestStop(S); U.thread = null; U.frame = null; U.showAll = false;
+  render();
+}
+function selectStop(ev) {
+  const S = curSession(); if (!S) return;
+  U.stop = ev; U.live = ev === latestStop(S); U.thread = null; U.frame = null;
+  render();
+}
+
+function renderEmpty() {
+  setHTML($("shead"), ""); setHTML($("hist"), ""); $("banner").className = "banner";
+  setHTML($("stopline"), `<span class="mut">${FIXTURE ? "Waiting for the replay." : "Waiting for a debug session. Run <code>ldb open PROGRAM</code> in a terminal; it shows up here."}</span>`);
+  for (const p of ["regs","dis","src","stk","bt","var"]) { setHTML($("p-" + p), ""); $("h-" + p).textContent = ""; }
+  setHTML($("tabs"), ""); setHTML($("tabbody"), "");
+}
+
+function renderHead(S) {
+  const st = S.state || {}, hello = S.hello || {};
+  const stop = U.stop ? stopObj(S, U.stop) : null;
+  const prog = st.program || hello.program || "(no program loaded)";
+  const runN = stop ? stop.run : (st.run || S.current_run);
+  const run = S.runs.find((r) => r.n === runN);
+  const pid = stop && stop.data && stop.data.pid != null ? stop.data.pid : (run && run.start ? run.start.pid : st.pid);
+  const bits = [];
+  if (hello.build_id) bits.push(`<span class="k">build ${esc(hello.build_id.slice(0, 12))}</span>`);
+  if (runN) bits.push(`<span class="k">run ${runN}${pid ? " · pid " + pid : ""}</span>`);
+  bits.push(`<span class="k">daemon ${esc(S.daemon)} · ${S.status === "closed" ? (S.source === "history" ? "closed (history from events.jsonl)" : "closed") : S.source === "replay" ? "replay" : "live"}</span>`);
+  setHTML($("shead"), `<span class="bin">${esc(prog)}</span>` + bits.join(""));
+
+  const running = st.state === "running" || st.state === "busy";
+  if (U.live && running) {
+    const h = S.heartbeat;
+    const cmd = st.busy ? "ldb " + st.busy.cmd : "a command";
+    const hb = h ? ` · ${fmtSecs(h.elapsed)} elapsed${h.cpu != null ? " · CPU " + fmtSecs(h.cpu) : ""}${h.remaining != null ? " · deadline in " + fmtSecs(h.remaining) : ""}` : "";
+    setHTML($("stopline"), `<span class="pill running">${st.state}</span><span class="mut">${esc(cmd)}${hb}${stop ? " · last stop " + esc(stop.event) : " · no stop yet in this run"}</span>`);
+  } else if (stop) {
+    setHTML($("stopline"), `<span class="ev">${esc(stop.event)}</span><span class="why ${stopBad(stop) ? "bad" : ""}">${esc(stopTitle(stop))}</span><span class="mut">${esc(stopRest(stop))}</span>`);
+  } else {
+    setHTML($("stopline"), `<span class="mut">${esc(st.state === "loaded" ? "not started: no stop yet" : st.state === "none" ? "no program loaded" : "no stop yet")}</span>`);
+  }
+
+  // the stop-history strip, by run
+  const runs = [];
+  for (const s of S.stops) { let r = runs.find((x) => x.n === s.run); if (!r) runs.push(r = { n: s.run, stops: [] }); r.stops.push(s); }
+  const chips = runs.map((r, i) => `<span class="run${i === 0 ? " first" : ""}">run ${r.n == null ? "?" : r.n}</span>` + r.stops.map((s) =>
+    `<button class="chip${s.snapshot ? "" : " nosnap"}" data-stop="${esc(s.event)}" aria-pressed="${s.event === U.stop}" title="${esc((s.data && s.data.text) || "")}${s.snapshot ? "" : " (no snapshot)"}">${esc(s.event)} ${esc(stopTitle(s))}</button>`).join("")).join("");
+  const latest = latestStop(S);
+  setHTML($("hist"), `<span class="lbl">stops</span>${chips || '<span class="fnt">none yet</span>'}` +
+    `<button class="chip livechip" data-live="1" aria-pressed="${U.live}">${U.live ? "● following live" : "return to live"}</button>`);
+
+  // banner
+  const ban = $("banner"); ban.className = "banner"; ban.textContent = "";
+  const snap = stop ? S.snaps.get(stop.event) : null;
+  const t = snap ? (U.thread || snap.focus) : null;
+  if (stop && !U.live && latest) { ban.textContent = `Showing ${stop.event} from history. The session has moved on to ${latest}; this view is a stored snapshot.`; ban.classList.add("on"); }
+  else if (U.live && running && stop) { ban.textContent = `Running since ${stop.event}; the panes show that stop until the next one.`; ban.classList.add("on", "info"); }
+  else if (snap && snap.changed && t && Array.isArray(snap.changed[t]) && snap.changed[t].length === 0) { ban.textContent = `No register in ${t} changed since the previous stop: the thread has not moved.`; ban.classList.add("on"); }
+  else if (S.capped) { ban.textContent = `events.jsonl reached its cap: events from seq ${S.capped.next_seq} on are missing from this history.`; ban.classList.add("on", "bad"); }
+  else if (S.resyncs && S.source !== "history") { ban.textContent = `The hub resynchronised with this daemon ${S.resyncs === 1 ? "once" : S.resyncs + " times"}; commands from a gap may be missing.`; ban.classList.add("on", "info"); }
+}
+
+/* ---------- panes ---------- */
+function threadInfo(snap, t) { return (snap.threads || []).find((x) => x.id === t) || null; }
+
+function renderPanes(S) {
+  const stop = U.stop ? stopObj(S, U.stop) : null;
+  const snap = stop ? S.snaps.get(stop.event) : null;
+  const panes = ["regs","dis","src","stk","bt","var"];
+  const fill = (html) => { for (const p of panes) { setHTML($("p-" + p), html); $("h-" + p).textContent = ""; } };
+  if (!stop) { fill(`<div class="mut">No stop yet. The panes fill in at the first stop.</div>`); return; }
+  if (!snap) {
+    if (stop.snapshot && !FIXTURE && !U.missing.has(S.id + "/" + stop.event)) { fetchSnapshot(S, stop.event); fill(`<div class="mut">loading the snapshot of ${esc(stop.event)}…</div>`); }
+    else {
+      const d = stop.data || {};
+      const why = U.missing.has(S.id + "/" + stop.event) ? "the hub no longer keeps it (it keeps the last 50 per session)" :
+        stop.snapshot ? "this page no longer keeps it (it keeps the last 50 per session)" :
+        (d.reason === "exited" || d.reason === "killed") ? "the process is gone" : "no viewer was connected when the program stopped here, so the daemon built none";
+      fill(`<div class="mut">No snapshot of ${esc(stop.event)}: ${esc(why)}.</div>`);
+      setHTML($("p-bt"), `<div class="frm" aria-pressed="true"><span class="id">${esc(d.thread || "")}</span><span><span class="ad">${esc(d.pc || "")}</span> <span class="fn">${esc(d.where || "")}</span></span></div><div class="regnote">${esc(d.text || "")}</div>`);
+      if (d.fault) setHTML($("p-dis"), `<div class="fault">fault: ${esc(d.fault.text || "")}${d.fault.insn_text ? `<br><span class="fnt">${esc(d.fault.insn_text)}</span>` : ""}</div>`);
+    }
+    return;
+  }
+  const t = U.thread && snap.frames && snap.frames[U.thread] ? U.thread : snap.focus;
+  const frs = (snap.frames && snap.frames[t]) || [];
+  const shown = frs.filter((f) => !f.below_main);
+  const f = frs.find((x) => x.id === U.frame) || frs[0] || null;
+  const fid = f ? f.id : "f0";
+  const ti = threadInfo(snap, t) || {};
+  renderRegs(snap, t, f, fid, ti);
+  renderCode(snap, t, ti);
+  renderSource(snap, t, f, frs);
+  renderStack(snap, t, frs);
+  renderBacktrace(snap, t, f, frs, shown, ti);
+  renderVars(snap, t, f, frs);
+}
+
+function fetchSnapshot(S, ev) {
+  const k = S.id + "/" + ev;
+  if (U.pending.has(k)) return;
+  U.pending.add(k);
+  fetch(`/api/v1/sessions/${encodeURIComponent(S.id)}/snapshots/${encodeURIComponent(ev)}`, { credentials: "same-origin", cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((d) => { S.snaps.set(ev, d); while (S.snaps.size > MAX_SNAPS + 10) S.snaps.delete(S.snaps.keys().next().value); })
+    .catch((st) => { if (st === 404) U.missing.add(k); })
+    .finally(() => { U.pending.delete(k); schedule(); });
+}
+
+function renderRegs(snap, t, f, fid, ti) {
+  const list = snap.regs ? snap.regs[t + "." + fid] : null;
+  const chg = fid === "f0" && snap.changed ? snap.changed[t] : null;
+  $("h-regs").textContent = `${t}.${fid}` + (chg && chg.length ? ` · ${chg.length} changed since previous stop` : chg ? " · none changed" : "");
+  if (!list) {
+    setHTML($("p-regs"), `<div class="mut">${esc(t + "." + fid)}: registers not captured (the snapshot keeps every frame of ${esc(snap.focus)} and frame 0 of the other detailed threads)</div>`);
+    return;
+  }
+  let unknown = 0;
+  const rows = list.map(([n, v, a]) => {
+    if (v === null) {
+      unknown++;
+      const why = n === "eflags" || n === "orig_rax" ? "not recoverable in a caller frame" : "not saved by the callee";
+      return `<div class="reg"><span class="nm">${esc(n)}</span><span class="v c-unk">unknown</span><span class="fnt">${why}</span></div>`;
+    }
+    const c = chg && chg.includes(n);
+    return `<div class="reg${c ? " chg" : ""}" data-reg="${esc(n)}"><span class="nm">${esc(n)}</span><span class="v ad">${esc(v)}</span><span class="${annClass(a)}">${esc(annText(a))}</span></div>`;
+  }).join("");
+  const sys = fid === "f0" && ti.syscall ? `<div class="sys">in system call ${esc(ti.syscall.text || ti.syscall.name || "")}</div>` : "";
+  setHTML($("p-regs"), rows + (unknown ? `<div class="regnote">${list.length - unknown} of ${list.length} recovered by the unwinder for this frame; the rest were not saved.</div>` : "") + sys);
+}
+
+function renderCode(snap, t, ti) {
+  const code = snap.code ? snap.code[t] : null;
+  const fault = snap.fault && (!snap.fault.thread || snap.fault.thread === t) ? snap.fault : null;
+  let html = "";
+  if (fault) {
+    const extra = [];
+    if (fault.access) extra.push(fault.access + (fault.operand ? " of " + fault.operand : ""));
+    if (fault.address) extra.push("address " + fault.address + (fault.canonical === false ? " (not canonical)" : fault.mapped === false ? " (unmapped)" : fault.region ? " (" + fault.region + ")" : ""));
+    if (fault.kernel_addr === null && fault.canonical === false) extra.push("the kernel reported no fault address");
+    html += `<div class="fault">fault: ${esc(fault.text || "")}${extra.length ? `<br><span class="fnt">${esc(extra.join(" · "))}</span>` : ""}</div>`;
+  }
+  if (ti.syscall) html += `<div class="sys">in system call ${esc(ti.syscall.text || ti.syscall.name || "")}${ti.syscall.rax ? ` · rax ${esc(ti.syscall.rax)}` : ""}</div>`;
+  if (!code) { $("h-dis").textContent = ""; setHTML($("p-dis"), html + `<div class="mut">not captured for ${esc(t)} (only the detailed threads have code)</div>`); return; }
+  const cur = (code.insns || []).find((i) => i.pc);
+  $("h-dis").textContent = cur ? (cur.sym || cur.addr) : (code.pc || "");
+  const anyText = (code.insns || []).some((i) => i.text);
+  html += (code.insns || []).map((i) => {
+    const bp = i.bp && i.bp.length;
+    let op;
+    if (i.text) op = esc(i.text).replace(/(\[[^\]]+\])/g, "<b>$1</b>");
+    else {
+      const br = i.flow !== "seq";
+      op = `<span class="flow${i.flow === "bad" || i.flow === "ud" ? " bad" : br ? " br" : ""}">${esc(i.flow)}</span> <span class="fnt">len ${i.len}</span>` +
+        (i.target ? ` → <span class="ad" title="${esc(i.target)}">${esc(i.target_sym || i.target)}</span>` : "");
+    }
+    const cm = [];
+    if (bp) cm.push(i.bp.join(","));
+    if (i.pc && fault) cm.push("faults here");
+    return `<div class="dis${i.pc ? " cur" : ""}"><span class="mk${bp ? " bp" : ""}">${i.pc ? "▶" : bp ? "●" : " "}</span><span class="ad">${esc(i.addr)}</span><span class="by">${esc(spacedBytes(i.bytes))}</span><span class="op">${op}${cm.length ? ` <span class="cm">; ${esc(cm.join(" · "))}</span>` : ""}</span></div>`;
+  }).join("");
+  if (code.error) html += `<div class="regnote">${esc(code.error)}</div>`;
+  if (!anyText && (code.insns || []).length) html += `<div class="regnote">No instruction text in this snapshot (recorded before the disassembler, or undecodable): bytes, length and control-flow class.</div>`;
+  setHTML($("p-dis"), html);
+}
+
+function renderSource(snap, t, f, frs) {
+  const src = snap.source ? snap.source[t] : null;
+  if (!src || !src.frame) {
+    $("h-src").textContent = f && f.module ? f.module : "";
+    setHTML($("p-src"), `<div class="mut">${src ? "no frame of " + esc(t) + " has source" : "source not captured for " + esc(t)}${f && !f.file ? ` (${esc(f.fn)}${f.module ? " in " + esc(f.module) : ""} has no debug information)` : ""}</div>`);
+    return;
+  }
+  // Which line to mark: the chosen frame's line when it falls inside the captured window of
+  // the same file, else the source frame's.
+  let line = src.line, label = src.frame;
+  if (f && f.file && f.file === src.file && f.line && src.lines && f.line >= src.first && f.line < src.first + src.lines.length) { line = f.line; label = f.id; }
+  $("h-src").textContent = `${label} · ${src.file}:${line}`;
+  let html = "";
+  if (src.lines) {
+    html = src.lines.map((l, i) => {
+      const n = src.first + i;
+      return `<div class="src${n === line ? " cur" : ""}"><span class="mk">${n === line ? "▶" : " "}</span><span class="ln">${n}</span><span>${esc(l)}</span></div>`;
+    }).join("");
+  } else html = `<div class="mut">${esc(src.error || "source file not readable")}</div>`;
+  const sf = frs.find((x) => x.id === src.frame);
+  if (f && label !== f.id) {
+    if (!f.file) html += `<div class="regnote">${esc(f.id)} ${esc(f.fn)} has no source (${esc(f.module || "its module")} has no debug information); showing ${esc(src.frame)} ${esc(sf ? sf.fn : "")}, the nearest frame with source.</div>`;
+    else html += `<div class="regnote">The snapshot holds source for ${esc(src.frame)} only; ${esc(f.id)} ${esc(f.fn)} is at ${esc(f.file)}:${esc(f.line)}.</div>`;
+  }
+  setHTML($("p-src"), html);
+}
+
+function renderStack(snap, t, frs) {
+  const stk = snap.stack ? snap.stack[t] : null;
+  if (!stk || !stk.words) { $("h-stk").textContent = ""; setHTML($("p-stk"), `<div class="mut">not captured for ${esc(t)} (only the detailed threads have stack words)</div>`); return; }
+  $("h-stk").textContent = `${t} · rsp ${stk.sp}`;
+  const label = (a) => {
+    if (!a || a.phys === undefined) return "";
+    const ids = frs.filter((x) => x.phys === a.phys).map((x) => x.id);
+    return ids.length > 1 ? ids[0] + "–" + ids[ids.length - 1] : (ids[0] || a.frame || "");
+  };
+  let prev;
+  setHTML($("p-stk"), stk.words.map(([ad, v, a], i) => {
+    const ph = a && a.phys !== undefined ? a.phys : null;
+    const edge = i > 0 && ph !== prev;
+    prev = ph;
+    const ret = a && a.ret ? `return address of ${a.ret}` : "";
+    const note = [annText(Object.assign({}, a, { deref: a && a.region !== "code" ? a.deref : undefined })), ret].filter(Boolean).join(" · ");
+    const vc = v === null ? "c-unk" : a && a.region ? "c-" + a.region : "mut";
+    return `<div class="stk${edge ? " edge" : ""}"><span class="fr">${esc(label(a))}</span><span class="off">+0x${(i * 8).toString(16)}</span><span class="ad" title="${esc(ad)}">${esc(hexTail(ad))}</span><span class="${vc}">${v === null ? "unreadable" : esc(v)}</span><span class="fnt" title="${esc(note)}">${esc(note)}</span></div>`;
+  }).join(""));
+}
+
+function renderBacktrace(snap, t, f, frs, shown, ti) {
+  const ths = (snap.threads || []).filter((x) => snap.frames && snap.frames[x.id]);
+  const thr = (snap.threads || []).length > 1 ? `<div class="thr">` + ths.map((x) =>
+    `<button class="chip" data-thr="${esc(x.id)}" aria-pressed="${x.id === t}" title="${esc(x.where || "")}">${esc(x.id)}${x.stopped ? "*" : ""}</button>`).join("") +
+    ((snap.threads_total || 0) > ths.length ? `<span class="fnt">+${snap.threads_total - ths.length} threads without frames</span>` : "") + `</div>` : "";
+  const hidden = frs.length - shown.length;
+  $("h-bt").textContent = `${t} · ${shown.length} shown` + (hidden ? ` · ${hidden} below main hidden` : "");
+  const rows = shown.map((x) => {
+    const where = x.file ? `${x.file}:${x.line}` : (x.module || "");
+    const heur = ["frame_pointer", "entry_point", "ra_at_sp"].includes(x.unwind);
+    const how = x.unwind && x.unwind !== "context" ? `<span class="badge${heur ? " h" : ""}" title="${heur ? "found by a heuristic" : "unwind information"}">${esc(x.unwind)}</span>` : "";
+    const args = x.args === null || x.args === undefined ? "" : `(<span class="mut">${esc(x.args)}</span>)`;
+    return `<button class="frm" data-frame="${esc(x.id)}" aria-pressed="${f && x.id === f.id}"><span class="id">${esc(x.id)}</span><span><span class="ad">${esc(x.pc)}</span> <span class="fn">${esc(x.fn)}</span>${args}${x.inlined ? ` <span class="inl">[inlined]</span>` : ""} <span class="fnt">${esc(where)}</span>${how}</span></button>`;
+  }).join("");
+  const tail = [];
+  if (ti.more_frames) tail.push("more frames not captured (the snapshot keeps " + (t === snap.focus ? "64" : "8") + ")");
+  if (ti.unwind_end && ti.unwind_end !== "outermost frame") tail.push("unwinding ended: " + ti.unwind_end);
+  if (ti.src_frame && ti.src_where) tail.push("innermost frame with source: " + ti.src_frame + " " + ti.src_where);
+  setHTML($("p-bt"), thr + (rows || `<div class="mut">${esc(t)}: ${esc(ti.where || "no frames")}</div>`) + tail.map((x) => `<div class="regnote">${esc(x)}</div>`).join(""));
+}
+
+function renderVars(snap, t, f, frs) {
+  const vars = snap.vars || {};
+  if (!f) { $("h-var").textContent = ""; setHTML($("p-var"), `<div class="mut">no frames</div>`); return; }
+  let fr = f, v = vars[t + "." + f.id], note = "";
+  const useless = (x) => !x || (x.error && !(x.args && x.args.length) && !(x.locals && x.locals.length));
+  if (useless(v)) {
+    // The nearest frame with source (outwards) that has variables.
+    const i = frs.indexOf(f);
+    const alt = frs.slice(i + 1).find((x) => x.file && !useless(vars[t + "." + x.id]));
+    if (alt) {
+      note = `<div class="regnote">${esc(f.id)} ${esc(f.fn)}: ${esc(v && v.error ? v.error : "no variables captured")}; showing ${esc(alt.id)} ${esc(alt.fn)}, the nearest frame with source.</div>`;
+      fr = alt; v = vars[t + "." + alt.id];
+    }
+  }
+  $("h-var").textContent = `${t}.${fr.id} ${fr.fn}`;
+  if (!v) { setHTML($("p-var"), `<div class="mut">${f.file ? "no variables captured for this frame" : "no debug information for " + esc(f.fn)}</div>`); return; }
+  const vrow = ([n, val]) => {
+    const c = /<optimized out>|<unavailable>|<error/.test(val) ? "c-unk" : "";
+    return `<div class="var"><span class="vn">${esc(n)}</span> = <span class="${c}">${esc(val)}</span></div>`;
+  };
+  let html = note;
+  if (v.error && !(v.args && v.args.length) && !(v.locals && v.locals.length)) html += `<div class="mut">${esc(v.error)}</div>`;
+  else {
+    html += `<div class="vsec">arguments</div>` + ((v.args || []).length ? v.args.map(vrow).join("") : `<div class="fnt">none</div>`) +
+      (v.more_args ? `<div class="fnt">…${v.more_args} more</div>` : "") +
+      `<div class="vsec">locals</div>` + ((v.locals || []).length ? v.locals.map(vrow).join("") : `<div class="fnt">none in scope here</div>`) +
+      (v.more_locals ? `<div class="fnt">…${v.more_locals} more</div>` : "");
+    if (v.error) html += `<div class="regnote">${esc(v.error)}</div>`;
+  }
+  setHTML($("p-var"), html);
+}
+
+/* ---------- the dock ---------- */
+const TABS = [["activity","Agent activity"],["tree","Execution tree"],["paths","Explored paths"],["bps","Breakpoints"],["out","Program output"]];
+function renderDock(S) {
+  const counts = { activity: S.commands_total || S.commands.length, bps: S.breakpoints && S.breakpoints.breakpoints ? S.breakpoints.breakpoints.length : 0, out: S.output.reduce((a, o) => a + ((o.data && o.data.lines) || []).length, 0) };
+  setHTML($("tabs"), TABS.map(([k, l]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${k === U.tab}">${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</button>`).join(""));
+  const tb = $("tabbody");
+  const atBottom = tb.scrollHeight - tb.scrollTop - tb.clientHeight < 30;
+  const view = S.id + "/" + U.tab;
+  let html;
+  if (U.tab === "activity") html = activityHtml(S);
+  else if (U.tab === "tree") html = treeHtml(S);
+  else if (U.tab === "paths") html = S.paths.length ? `<div class="mini">every stop's backtrace (all unwound threads, frames below main left out) and every experiment's probe call paths, merged from the outermost frame inwards; ×N counts stop backtraces through that frame, "N hits" probe hits, ◆ marks where a probe's path ends</div><div class="tree">${pathsHtml(S.paths, "", true)}</div>` + (S.stops.some((s) => !s.snapshot) ? `<div class="regnote">${S.stops.filter((s) => !s.snapshot).length} stops without a snapshot are not included.</div>` : "") : `<div class="mut">no stops with a snapshot or probe hits yet</div>`;
+  else if (U.tab === "bps") html = bpsHtml(S);
+  else html = outputHtml(S);
+  const changed = setHTML(tb, html);
+  // Newest last: a new view opens at the bottom, and it stays there while the reader is
+  // there; a reader who scrolled up keeps their place.
+  if ((U.tab === "activity" || U.tab === "out") && changed && (atBottom || tb.dataset.view !== view)) tb.scrollTop = tb.scrollHeight;
+  else if (tb.dataset.view !== view && changed) tb.scrollTop = 0;
+  tb.dataset.view = view;
+}
+
+function activityHtml(S) {
+  const cs = S.commands;
+  const total = cs.reduce((a, c) => a + ((c.end && c.end.tokens) || 0), 0);
+  const dropped = S.commands_dropped || 0;
+  const head = `<div class="mini">${(S.commands_total || cs.length).toLocaleString("en")} commands · ~${total.toLocaleString("en")} tokens of output read by the agent (estimate: bytes ÷ 3, as ldb counts) · exact text as the agent received it · newest last${dropped ? ` · the oldest ${dropped} are no longer kept (the hub keeps 2,000)` : ""}</div>`;
+  if (!cs.length) return head + `<div class="mut">no commands yet</div>`;
+  const from = U.showAll ? 0 : Math.max(0, cs.length - SHOW_COMMANDS);
+  const more = from > 0 ? `<button class="more" data-more="1">show the ${from} older commands</button>` : "";
+  const notes = new Map(S.notes.map((n) => [n.data && n.data.entry, n]));
+  return head + more + cs.slice(from).map((c, i) => {
+    const e = c.end;
+    const err = e && e.exit !== 0;
+    const flags = [];
+    flags.push(c.at ? "at " + c.at : "before any stop");
+    if (c.stops && c.stops.length) flags.push("→ " + c.stops.join(", "));
+    if (e) {
+      flags.push("~" + (e.tokens || 0).toLocaleString("en") + " tokens");
+      if (e.cut) flags.push("cut by the budget");
+      if (err) flags.push(e.exit === 2 ? "protocol error" : "error");
+      if (typeof e.ms === "number") flags.push(e.ms < 1000 ? Math.round(e.ms) + " ms" : (e.ms / 1000).toFixed(1) + " s");
+    }
+    const sel = U.stop && (c.at === U.stop || (c.stops || []).includes(U.stop));
+    const text = e ? e.text + (e.text_cut ? "\n[the viewer's copy is shortened to 256 KiB; the agent got all of it]" : "") : "";
+    return `<div class="act${err ? " err" : ""}${isNote(c) ? " note" : ""}${sel ? " cur" : ""}${e ? "" : " run"}" data-cmd="${esc(c.id)}"><div class="cmd"><span class="at">#${from + i + 1 + dropped}</span><span class="c">$ ${esc(argvText(c))}</span><span class="at">${esc(flags.join(" · "))}</span></div>${e ? `<pre>${esc(text)}</pre>` : ""}</div>`;
+  }).join("");
+}
+
+function treeHtml(S) {
+  const name = (c) => esc(argvText(c).replace(/^ldb /, "").replace(/^note .*/, "note"));
+  const byId = new Map(S.commands.map((c) => [c.id, c]));
+  const lines = [`<span class="node">session ${esc(S.name)}</span>`];
+  const pre0 = S.commands.filter((c) => !c.run && !c.at && !(c.stops || []).length);
+  const runNs = [];
+  for (const r of S.runs) if (!runNs.includes(r.n)) runNs.push(r.n);
+  for (const s of S.stops) if (s.run != null && !runNs.includes(s.run)) runNs.push(s.run);
+  if (pre0.length) lines.push(`${runNs.length ? "├─" : "└─"} <span class="cmds">before any run: ${pre0.map(name).join(" · ")}</span>`);
+  const latest = latestStop(S);
+  runNs.forEach((n, ri) => {
+    const lastRun = ri === runNs.length - 1;
+    const r = S.runs.find((x) => x.n === n) || {};
+    const st = r.start || {}, en = r.end || null;
+    const how = st.how ? "started by " + st.how : "";
+    const end = en ? ` · ended: ${en.how}${en.code !== undefined ? " " + en.code : ""}${en.signal ? " " + en.signal : ""}` : "";
+    lines.push(`${lastRun ? "└─" : "├─"} <span class="node">run ${n}${st.pid ? " · pid " + st.pid : ""}</span> <span class="cmds">${esc(how + end)}</span>`);
+    const pre = lastRun ? "   " : "│  ";
+    const stops = S.stops.filter((s) => s.run === n);
+    if (!stops.length) lines.push(`${pre}└─ <span class="cmds">${S.state && S.state.state === "running" && n === S.current_run ? "running…" : "no stop"}</span>`);
+    stops.forEach((s, si) => {
+      const lastStop = si === stops.length - 1;
+      const via = s.cmd ? byId.get(s.cmd) : null;
+      const cmds = S.commands.filter((c) => c.at === s.event && c.id !== s.cmd);
+      const now = s.event === latest ? " ◂ now" : "";
+      const d = s.data || {};
+      lines.push(`${pre}${lastStop ? "└─" : "├─"} <span class="cmds">${via ? name(via) + " →" : ""}</span> <span class="stopn${s.event === U.stop ? " sel" : ""}" data-stop="${esc(s.event)}" role="button" tabindex="0">${esc(s.event)} ${esc(stopTitle(s))}</span> <span class="cmds">${esc(d.where || "")}${now}${s.snapshot ? "" : " (no snapshot)"}</span>`);
+      const pre2 = pre + (lastStop ? "   " : "│  ");
+      if (cmds.length) lines.push(`${pre2}<span class="cmds">${cmds.map(name).join(" · ")}</span>`);
+    });
+  });
+  return `<div class="mini">session → runs → stops; under each stop, the commands the agent issued there (the command that produced the stop is before the arrow). Click a stop to see its snapshot.</div><div class="tree">${lines.join("\n")}</div>`;
+}
+
+/* Leaf chains of frames in the same module, each passed by the same backtraces, are shown
+   as one line: "pthread_mutex_lock → __lll_lock_wait (libc.so.6)". */
+function pathLabel(n) {
+  const lines = n.lines && n.lines.length ? ":" + n.lines.join(", ") : "";
+  return `${n.fn}${n.inlined ? " [inlined]" : ""}${n.place ? ` (${n.place}${lines})` : ""}`;
+}
+function mergeChain(n) {
+  const chain = [n];
+  let cur = n;
+  while (cur.kids.length === 1 && !cur.stops.length && cur.kids[0].n === cur.n && cur.kids[0].place === cur.place && !cur.lines.length && !cur.kids[0].lines.length) {
+    cur = cur.kids[0]; chain.push(cur);
+  }
+  if (chain.length > 1 && cur.kids.length === 0) return { label: chain.map((x) => x.fn).join(" → ") + (n.place ? ` (${n.place})` : ""), node: cur };
+  return { label: pathLabel(n), node: n };
+}
+function pathsHtml(nodes, pre, top) {
+  return nodes.map((n0, i) => {
+    const { label, node: n } = mergeChain(n0);
+    const last = i === nodes.length - 1;
+    const solo = top && nodes.length === 1;
+    const stops = n.stops.length ? " " + n.stops.map((x) => `<span class="stopm" data-stop="${esc(x.split(" ")[0])}" role="button" tabindex="0">● ${esc(x)}</span>`).join(" ") : "";
+    const probes = (n.probes || []).length ? " " + n.probes.map((x) => `<span class="probem">◆ ${esc(x)}</span>`).join(" ") : "";
+    const counts = (n0.n ? `<span class="cmds">×${n0.n}</span>` : "") + (n0.hits ? ` <span class="cmds">${n0.hits} hits</span>` : "");
+    const head = `${pre}${solo ? "" : last ? "└─ " : "├─ "}<span class="node">${esc(label)}</span> ${counts}${stops}${probes}`;
+    const kids = n.kids.length ? "\n" + pathsHtml(n.kids, pre + (solo ? "" : last ? "   " : "│  "), false) : "";
+    return head + kids;
+  }).join("\n");
+}
+
+function bpsHtml(S) {
+  const b = S.breakpoints && S.breakpoints.breakpoints;
+  if (!b || !b.length) return `<div class="mut">no breakpoints</div>`;
+  return b.map((x) => {
+    const locs = x.locations && x.locations.length ? x.locations : [{ addr: null, where: x.pending ? "pending: no location yet" : "", inserted: false }];
+    return locs.map((l, i) => `<div class="bpt"><span class="c-bad">${i ? "" : esc(x.id)}</span><span>${i ? "" : esc(x.spec) + (x.temporary ? " (temporary)" : "")}</span><span class="ad">${esc(l.addr || (x.pending ? "pending" : ""))}</span><span class="fnt">${esc(l.where || "")}${l.inlined ? " · inlined copy" : ""}${l.addr && !l.inserted ? " · not inserted" : ""}${x.error && !i ? " · " + esc(x.error) : ""}</span><span class="mut">${i ? "" : "hits " + x.hits}</span></div>`).join("");
+  }).join("");
+}
+
+function outputHtml(S) {
+  if (!S.output.length) return `<div class="mut">no output</div>`;
+  const rows = [];
+  if (S.output_dropped) rows.push(`<div class="fnt">${S.output_dropped} older output events are no longer kept; <code>ldb output</code> has everything</div>`);
+  for (const o of S.output) {
+    const d = o.data || {};
+    for (const l of d.lines || []) rows.push(`<div class="row"><span class="fnt">run ${esc(d.run)}</span><span>| ${esc(l)}</span></div>`);
+    if (d.dropped) rows.push(`<div class="row"><span class="fnt">run ${esc(d.run)}</span><span class="fnt">… ${d.dropped} lines skipped by the rate limit (in output.log)</span></div>`);
+  }
+  return rows.join("");
+}
+
+/* keyboard: left/right step through stops, l returns to live */
+document.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  const S = curSession(); if (!S || !S.stops.length) return;
+  const i = S.stops.findIndex((s) => s.event === U.stop);
+  if (e.key === "ArrowLeft" && i > 0) selectStop(S.stops[i - 1].event);
+  else if (e.key === "ArrowRight" && i >= 0 && i < S.stops.length - 1) selectStop(S.stops[i + 1].event);
+  else if (e.key === "l") { U.live = true; selectStop(latestStop(S)); }
+});
+
+render();
+connect();
+</script>
+</body>
+</html>

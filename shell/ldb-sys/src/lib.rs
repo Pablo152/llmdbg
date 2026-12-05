@@ -468,6 +468,104 @@ pub fn tgkill(tgid: Pid, tid: Pid, sig: i32) -> Result<(), Errno> {
     check(unsafe { ffi::tgkill(tgid, tid, sig) }).map(drop)
 }
 
+/// A pseudo-terminal pair in raw mode (no echo, no `\n` -> `\r\n`): `(master, slave)`.
+/// The master is non-blocking. A program whose stdout is the slave sees a terminal, so
+/// its C library line-buffers stdout; reading the master yields what it wrote, and fails
+/// with `EIO` once every slave descriptor is closed. Both descriptors are close-on-exec.
+pub fn open_pty() -> Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd), Errno> {
+    use std::os::unix::fs::OpenOptionsExt;
+    const O_NOCTTY: i32 = 0o400;
+    const O_NONBLOCK: i32 = 0o4000;
+    let io = |e: std::io::Error| Errno(e.raw_os_error().unwrap_or(5));
+    let master = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(O_NOCTTY | O_NONBLOCK)
+        .open("/dev/ptmx")
+        .map_err(io)?;
+    let fd = master.as_raw_fd();
+    // SAFETY: `fd` is an open /dev/ptmx descriptor owned by `master`, alive for the calls.
+    if unsafe { ffi::grantpt(fd) } != 0 || unsafe { ffi::unlockpt(fd) } != 0 {
+        return Err(Errno::last());
+    }
+    let mut buf = [0 as c_char; 128];
+    // SAFETY: `buf` is a writable buffer of `buf.len()` bytes; ptsname_r writes a
+    // terminated string of at most that length.
+    let r = unsafe { ffi::ptsname_r(fd, buf.as_mut_ptr(), buf.len()) };
+    if r != 0 {
+        return Err(Errno(r));
+    }
+    // SAFETY: ptsname_r succeeded, so `buf` holds a terminated string.
+    let name = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
+    let slave = std::fs::OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(&name).map_err(io)?;
+    let mut t = std::mem::MaybeUninit::<ffi::Termios>::zeroed();
+    // SAFETY: `t` is a correctly sized termios buffer; the slave descriptor is open.
+    if unsafe { ffi::tcgetattr(slave.as_raw_fd(), t.as_mut_ptr()) } != 0 {
+        return Err(Errno::last());
+    }
+    // SAFETY: tcgetattr filled `t`; cfmakeraw only edits the struct.
+    let mut t = unsafe { t.assume_init() };
+    // SAFETY: `t` is a valid termios.
+    unsafe { ffi::cfmakeraw(&mut t) };
+    // SAFETY: `t` is a valid termios; TCSANOW is 0.
+    if unsafe { ffi::tcsetattr(slave.as_raw_fd(), 0, &t) } != 0 {
+        return Err(Errno::last());
+    }
+    Ok((master.into(), slave.into()))
+}
+
+/// `setsid()`: makes the calling process the leader of a new session and process group,
+/// detached from any controlling terminal (the daemon, so that the client's terminal or
+/// process group going away does not signal it). Fails with `EPERM` for a process group
+/// leader.
+pub fn setsid() -> Result<Pid, Errno> {
+    // SAFETY: no arguments; only changes the calling process's session.
+    check(unsafe { ffi::setsid() })
+}
+
+fn sigset_of(sigs: &[i32]) -> Result<ffi::SigSet, Errno> {
+    let mut set = ffi::SigSet { bits: [0; 16] };
+    for &s in sigs {
+        if !(1..=1024).contains(&s) {
+            return Err(Errno::EINVAL);
+        }
+        let b = (s - 1) as usize;
+        set.bits[b / 64] |= 1u64 << (b % 64);
+    }
+    Ok(set)
+}
+
+/// Blocks `sigs` in the calling thread. Threads created afterwards inherit the mask, so a
+/// process that calls this first in `main` has the signals blocked everywhere and can take
+/// them synchronously with `wait_signal`.
+pub fn block_signals(sigs: &[i32]) -> Result<(), Errno> {
+    let set = sigset_of(sigs)?;
+    // SAFETY: `set` is a valid sigset_t; the old mask is not requested.
+    let r = unsafe { ffi::pthread_sigmask(SIG_BLOCK, &set, std::ptr::null_mut()) };
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(Errno(r))
+    }
+}
+
+/// `sigwait`: waits until one of `sigs` (which must be blocked) is pending for the calling
+/// thread or the process, takes it and returns its number.
+pub fn wait_signal(sigs: &[i32]) -> Result<i32, Errno> {
+    let set = sigset_of(sigs)?;
+    let mut sig: c_int = 0;
+    loop {
+        // SAFETY: `set` is a valid sigset_t and `sig` a valid out-pointer to an int.
+        let r = unsafe { ffi::sigwait(&set, &mut sig) };
+        if r == 0 {
+            return Ok(sig);
+        }
+        if r != Errno::EINTR.0 {
+            return Err(Errno(r));
+        }
+    }
+}
+
 /// `gettid()`: the calling thread's id (the id `/proc/<pid>/status` shows as `TracerPid`
 /// of the threads it traces).
 pub fn gettid() -> Pid {
@@ -705,6 +803,114 @@ fn child_fail_with(err_fd: RawFd) -> ! {
     unsafe {
         ffi::write(err_fd, e.as_ptr().cast(), 4);
         ffi::_exit(127)
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Read-only file mappings
+// ---------------------------------------------------------------------------------------
+
+/// A read-only, private mapping of a whole file (`mmap(PROT_READ, MAP_PRIVATE)`), unmapped
+/// on drop. Used for ELF files, `.dwo` files and the symbol index cache, which are read in
+/// place instead of being copied into memory.
+///
+/// The bytes are those of the file as it is on disk: another process changing the file
+/// while it is mapped changes them (pages not yet read), and truncating it makes access
+/// past the new end raise SIGBUS. The callers treat the bytes as untrusted input, read
+/// files that are replaced by rename rather than rewritten in place (linkers, compilers,
+/// the index cache), and never write to them.
+pub struct Mmap {
+    ptr: *const u8,
+    len: usize,
+}
+
+// SAFETY: the mapping is read-only and owned by this value: nothing writes through `ptr`,
+// so sharing `&Mmap` between threads (Sync) or moving it to another thread (Send) cannot
+// race on Rust-visible state; `munmap` runs once, in `drop`, when no borrow is left.
+unsafe impl Send for Mmap {}
+// SAFETY: see `Send` above.
+unsafe impl Sync for Mmap {}
+
+impl Mmap {
+    /// Maps the whole of `file` (its current size), read-only. An empty file gives an
+    /// empty mapping without calling `mmap` (which refuses length 0).
+    pub fn map(file: &std::fs::File) -> Result<Mmap, Errno> {
+        let len = file.metadata().map_err(|e| Errno(e.raw_os_error().unwrap_or(Errno::EIO.0)))?.len();
+        let len = usize::try_from(len).map_err(|_| Errno::EINVAL)?;
+        if len == 0 {
+            return Ok(Mmap { ptr: std::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0 });
+        }
+        // SAFETY: a fresh mapping chosen by the kernel (addr NULL), of `len` bytes of an open
+        // descriptor, read-only and private: it cannot overlap any memory Rust already owns.
+        let p = unsafe { ffi::mmap(std::ptr::null_mut(), len, PROT_READ, MAP_PRIVATE, file.as_raw_fd(), 0) };
+        if p as usize == usize::MAX {
+            return Err(Errno::last());
+        }
+        Ok(Mmap { ptr: p as *const u8, len })
+    }
+
+    /// Opens and maps the file at `path`.
+    pub fn open(path: &std::path::Path) -> Result<Mmap, Errno> {
+        let f = std::fs::File::open(path).map_err(|e| Errno(e.raw_os_error().unwrap_or(Errno::EIO.0)))?;
+        Mmap::map(&f)
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The mapped bytes.
+    pub fn as_slice(&self) -> &[u8] {
+        if self.len == 0 {
+            return &[];
+        }
+        // SAFETY: `ptr` is the start of a live mapping of `len` readable bytes (from `map`),
+        // unmapped only in `drop`, which cannot run while this borrow of `self` lives.
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+
+    /// `madvise` over the byte range `[off, off + len)` of the mapping (clamped to it and
+    /// widened to whole pages): `MADV_WILLNEED` to read ahead, `MADV_SEQUENTIAL`,
+    /// `MADV_DONTNEED` to drop the pages from this process (they stay in the page cache
+    /// and are read again on the next access).
+    pub fn advise(&self, off: usize, len: usize, advice: i32) -> Result<(), Errno> {
+        if off >= self.len || len == 0 {
+            return Ok(());
+        }
+        let start = off & !4095;
+        let end = off.saturating_add(len).min(self.len);
+        // SAFETY: `[start, end)` lies inside the live mapping (start is `off` rounded down to
+        // the page, and the mapping starts on a page); `madvise` with these advices does not
+        // change the contents a reader of a read-only private file mapping sees.
+        let r = unsafe { ffi::madvise(self.ptr.add(start) as *mut c_void, end - start, advice) };
+        check(r).map(drop)
+    }
+}
+
+impl std::ops::Deref for Mmap {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl fmt::Debug for Mmap {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Mmap({:p}, {} bytes)", self.ptr, self.len)
+    }
+}
+
+impl Drop for Mmap {
+    fn drop(&mut self) {
+        if self.len > 0 {
+            // SAFETY: unmaps exactly the mapping `map` created; no borrow of it outlives
+            // `self` (every slice borrows `self`).
+            unsafe { ffi::munmap(self.ptr as *mut c_void, self.len) };
+        }
     }
 }
 

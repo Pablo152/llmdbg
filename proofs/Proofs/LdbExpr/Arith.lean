@@ -12,11 +12,6 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace ldb_core.ldb_expr.eval
 
-/-- `1 << k` in `u64` for `k < 64`. -/
-theorem one_shl_u64 (k : Nat) (h : k < 64) : 1 <<< k % U64.size = 2^k := by
-  rw [Nat.one_shiftLeft, U64.size, U64.numBits]
-  exact Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) h)
-
 /-- The value of `mask`: the low `size` bytes. -/
 def maskN (bits size : Nat) : Nat := if 8 ≤ size then bits else bits % 2^(8*size)
 

@@ -7,7 +7,7 @@ they are part of the trusted base, so they are kept as close as possible to the
 prose of the standard: seven bits per byte, least significant group first, the
 high bit set on every byte but the last, and no more bytes than needed.
 -/
-import Generated.LdbCore
+import Generated.LdbBytes
 
 open Aeneas Aeneas.Std
 

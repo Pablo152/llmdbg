@@ -5,7 +5,7 @@ listed, and every declaration of the proof modules under `Proofs.LdbInflate`, de
 Add the main theorems of each new proof file of the crate to the list.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbInflate.Total
+import Proofs.LdbInflate
 
 -- L1, plain statements (Proofs/LdbInflate/Total.lean)
 #assert_standard_axioms

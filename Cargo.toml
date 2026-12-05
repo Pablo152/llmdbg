@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core/ldb-bytes", "core/ldb-elf", "core/ldb-line", "core/ldb-inflate", "core/ldb-dwarf", "core/ldb-cfi", "core/ldb-expr", "core/ldb-x86", "core/ldb-unwind", "core/ldb-symbols", "shell/ldb-sys", "shell/ldb-target"]
+members = ["core/ldb-bytes", "core/ldb-elf", "core/ldb-line", "core/ldb-inflate", "core/ldb-dwarf", "core/ldb-cfi", "core/ldb-expr", "core/ldb-x86", "core/ldb-disasm", "core/ldb-unwind", "core/ldb-symbols", "core/ldb-scope", "core/ldb-fmt", "core/ldb-cexpr", "core/ldb-cxx", "core/ldb-probe", "shell/ldb-sys", "shell/ldb-target", "shell/ldb-session", "shell/ldb", "shell/ldb-viz"]
 
 [workspace.package]
 version = "0.0.0"

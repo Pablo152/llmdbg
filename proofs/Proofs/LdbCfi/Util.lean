@@ -2,27 +2,16 @@
 Shared lemmas for the proofs about `core/ldb-cfi` (namespace `ldb_core.ldb_cfi`): the
 instances and `?` specification `step*` needs, the values of the constants of `consts.rs` and
 `program.rs` (Aeneas makes them irreducible), the specs of the small helpers of `lib.rs`
-(`add`, `to_usize`, `leb_error`, `uleb`, `sleb`), and two generic lemmas:
-
-* `spec_self_eq`: strengthen a triple `m ⦃ p ⦄` to `m ⦃ r => m = ok r ∧ p r ⦄`, so that a
-  postcondition can name the result of a call (used to state that `fde_at`/`find_fde` return
-  what `entry_header`/`fde_at`/`contains` compute);
-* `nonempty` instances for every error enum of the crate.
+(`add`, `to_usize`, `leb_error`, `uleb`, `sleb`), and `Nonempty` instances for every error
+enum of the crate. The generic `spec_self_eq` (name the value of a call in a postcondition),
+`mem_set_of_mem` and the closing tactic `finish_auto` (formerly `cfi_finish`) are in
+`Proofs/Common/`.
 -/
+import Generated.LdbCfi
 import Proofs.LdbBytes.Read
 import Proofs.LdbBytes.Leb128
 
 open Aeneas Aeneas.Std Result ControlFlow
-
-namespace ldb_core
-
-/-- A total-correctness triple also records the value it computes: `m = ok r`. -/
-theorem spec_self_eq {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) :
-    m ⦃ r => m = ok r ∧ p r ⦄ := by
-  obtain ⟨x, hx, hp⟩ := exists_ok_of_spec h
-  rw [hx]; simpa using hp
-
-end ldb_core
 
 namespace ldb_core.ldb_cfi
 
@@ -197,14 +186,3 @@ theorem sleb.spec (buf : Slice Std.U8) (off : Std.Usize) :
   simp_all
 
 end ldb_core.ldb_cfi
-
-/-- Close a goal left by `step_auto`/`resolve_branches` in this crate's proofs: try, in order,
-nothing, `simp`, arithmetic, `simp_all` (+ arithmetic), and splitting every `Result`. -/
-macro "cfi_finish" : tactic =>
-  `(tactic| first
-    | done
-    | (simp at *; done)
-    | scalar_tac
-    | (simp_all; done)
-    | (simp_all <;> scalar_tac)
-    | ((repeat' case_result) <;> simp_all <;> scalar_tac))

@@ -1,0 +1,27 @@
+Subject: mkdeps crashes on the netd source tree
+
+mkdeps reads our Buildfiles and prints the build plan (the commands to run,
+dependencies first). On the netd tree it now crashes instead. It started
+after a round of Buildfile edits in several directories this week.
+
+Command (run from this directory, after ./build.sh):
+
+    ./build/mkdeps -C data/netd
+    echo $?
+
+What happens: nothing is printed except bash's
+
+    Segmentation fault
+
+and the exit status is 139. It crashes immediately, every time, with or
+without ASLR. Passing the goal explicitly (./build/mkdeps -C data/netd all)
+does the same.
+
+What we expected: mkdeps should either print the plan, which starts with a
+summary line like
+
+    mkdeps: 6 build files, 15 targets, 14 sources, 13 steps
+
+followed by one line per command, or, if something in the Buildfiles is
+wrong, print a one-line "mkdeps: error: ..." message and exit with status 2,
+as it does for other mistakes in Buildfiles. It should never crash.

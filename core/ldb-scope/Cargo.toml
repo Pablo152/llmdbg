@@ -1,0 +1,27 @@
+[package]
+name = "ldb-scope"
+description = "Verified core: variables in scope at a pc, line -> breakpoint addresses, post-prologue addresses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only other core crates, by rule (PRD section 7.3). ldb-symbols supplies the
+# shared `NameRef`/`Resolver` types and attribute helpers, so the daemon reads
+# names from this crate's records exactly as from the index records.
+[dependencies]
+ldb-bytes = { path = "../ldb-bytes" }
+ldb-dwarf = { path = "../ldb-dwarf" }
+ldb-line = { path = "../ldb-line" }
+ldb-symbols = { path = "../ldb-symbols" }
+
+# Tests only: locate sections in real binaries; decode expressions to compare
+# them with llvm-dwarfdump.
+[dev-dependencies]
+ldb-elf = { path = "../ldb-elf" }
+ldb-expr = { path = "../ldb-expr" }
+
+[lints]
+workspace = true
+
+# Not translated on its own: scripts/check.sh translates all core crates in one
+# `charon cargo --merge-crates` run. Charon options live there.

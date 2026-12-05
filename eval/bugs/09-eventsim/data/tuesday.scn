@@ -1,0 +1,54 @@
+# Replay of the team chat server, Tuesday morning (anonymised).
+# Times are seconds since the server started.
+@0    connect alice
+@1    connect bob
+@2    connect carol
+@4    join alice lobby
+@5    join bob lobby
+@6    join carol lobby
+@7    join alice ops
+@8    join bob ops
+@9    join carol design
+@12   say alice lobby morning everyone
+@15   say bob lobby morning! coffee machine is fixed
+@20   say carol design new mockups are in the shared folder
+@25   dm alice bob can you look at the deploy at 10?
+@31   read bob 10
+@40   say bob ops deploy window confirmed for 10:00
+@44   connect dave
+@45   join dave lobby
+@46   say dave lobby !who
+@50   join dave design
+@52   say dave design @carol the mockups look great
+@60   say alice ops !help
+@90   read carol 5
+@120  tick
+@130  say bob lobby anyone want a free crypto giveaway link?
+@140  read bob 10
+@150  say carol lobby lunch at 12:30?
+@180  say alice lobby sure
+@200  disconnect bob
+@240  tick
+@260  connect bob
+@261  join bob ops
+@262  say bob ops back, deploy went fine
+@300  say dave design shipping the icons today
+@330  dm dave alice thanks for the review
+@360  tick
+@400  say alice lobby retro at 3pm in the big room
+@420  read alice 10
+@455  say bob ops cpu alert on edge-7, looking
+@470  say dave lobby @carol are you joining the retro?
+@480  tick
+@482  dm bob alice edge-7 is fine, false alarm
+@486  say bob ops closing the edge-7 alert
+@495  say alice lobby see you all at the retro
+@520  connect carol
+@521  read carol 10
+@525  say carol lobby sorry, was in a meeting. joining!
+@530  stats
+@600  say dave design !who
+@610  disconnect dave
+@700  tick
+@900  tick
+@905  stats

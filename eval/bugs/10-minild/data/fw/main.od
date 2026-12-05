@@ -1,0 +1,21 @@
+object main.o
+section .text.main    code   0x2b8 align=4
+section .rodata.str   rodata 0x9a  align=1
+section .bss.main     bss    0x40  align=4
+
+symbol main         .text.main  0x0   global func
+symbol idle_loop    .text.main  0x1f0 local func
+symbol banner       .rodata.str 0x0   local object
+symbol tick_count   .bss.main   0x0   global object
+
+reloc .text.main 0x10  call system_clock_hz
+reloc .text.main 0x1c  call uart_init
+reloc .text.main 0x28  abs32 banner
+reloc .text.main 0x2c  call log_printf
+reloc .text.main 0x60  call updater_init
+reloc .text.main 0x90  call updater_poll
+reloc .text.main 0xa4  call crc32
+reloc .text.main 0xb0  abs32 banner+0x40
+reloc .text.main 0xb4  call log_printf
+reloc .text.main 0x1f8 abs32 tick_count
+reloc .text.main 0x204 call idle_loop

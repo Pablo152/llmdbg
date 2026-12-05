@@ -13,6 +13,8 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ldb_sys::{self as sys, Errno, UserFpRegs, UserRegs};
@@ -155,6 +157,9 @@ pub(crate) struct Engine {
     /// The current single step is a breakpoint step-over.
     stepping_over: bool,
     pub(crate) stats: Stats,
+    /// Set from another thread (`Target::interrupt_flag`): the run in progress ends as if
+    /// its deadline had passed. Read only; the owner of the flag clears it.
+    pub(crate) interrupt: Arc<AtomicBool>,
 }
 
 impl Engine {
@@ -176,6 +181,7 @@ impl Engine {
             vfork_lifted: false,
             stepping_over: false,
             stats: Stats::default(),
+            interrupt: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -348,6 +354,10 @@ impl Engine {
 
     pub(crate) fn tids(&self) -> Vec<Tid> {
         self.threads.keys().copied().collect()
+    }
+
+    fn interrupted(&self) -> bool {
+        self.interrupt.load(Ordering::Relaxed)
     }
 
     pub(crate) fn set_grace(&mut self, d: Duration) {
@@ -1254,7 +1264,7 @@ impl Engine {
                 }
                 Ok(None) => {
                     let now = Instant::now();
-                    if now >= deadline {
+                    if now >= deadline || self.interrupted() {
                         break;
                     }
                     if now.duration_since(last_check) >= Duration::from_millis(200) {
@@ -1365,7 +1375,7 @@ impl Engine {
                     }
                 }
                 Ok(None) => {
-                    if Instant::now() >= deadline {
+                    if Instant::now() >= deadline || self.interrupted() {
                         // Stop the stepping thread (it may be blocked in a system call).
                         self.mode = Mode::Stopping;
                         let end = Instant::now() + self.grace;

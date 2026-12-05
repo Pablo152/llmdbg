@@ -1,0 +1,31 @@
+kvsim crashes while replaying the staging session trace
+
+How to reproduce (from this directory, after ./build.sh):
+
+    ./build/kvsim data/session-trace.txt
+
+What happens: the replay prints the replies for the first 96 lines of the
+trace, then the process dies with SIGSEGV on the TICK at line 97. Last lines
+of output:
+
+    [092] t=1740 expired=0 live=15
+    [094] "{"user":1042,"role":"editor","ip":"203.0.113.7","remember":t..." (64 bytes)
+    [095] OK
+    [096] (integer) 124
+    Segmentation fault
+
+Exit status is 139. It happens on every run, with or without ASLR
+(setarch -R). With -c (cross-check the cache after every command) it crashes
+at the same place and reports no inconsistency before that.
+
+What I expected: the whole trace replays. The TICK at line 97 should print
+
+    [097] t=1860 expired=2 live=13
+
+and the run should end with
+
+    [105] consistent
+    done: 105 line(s), 0 error(s), 13 key(s) left
+
+Context: the trace is a capture from the staging web tier, replayed with the
+default 16 KiB memory limit.

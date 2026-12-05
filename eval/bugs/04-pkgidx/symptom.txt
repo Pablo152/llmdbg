@@ -1,0 +1,28 @@
+pkgidx aborts at exit on the edge-2026.11 manifest
+
+How to reproduce (from this directory, after ./build.sh):
+
+    ./build/pkgidx data/fleet.manifest
+
+What happens: the full report is printed and looks right (20 packages, the
+four overlay changes, "all dependencies resolved", the chrony.conf file
+conflict), but then the process aborts instead of exiting:
+
+    ...
+    file conflicts: 1
+      /etc/chrony.conf: chrony and edge-agent
+    free(): double free detected in tcache 2
+    Aborted
+
+Exit status is 134 (SIGABRT). Every run, with or without ASLR (setarch -R).
+Our rollout job treats the non-zero exit as a failed manifest check, so the
+image is blocked even though the report itself is fine.
+
+`./build/pkgidx -p openssl data/fleet.manifest` (single-package view) aborts
+the same way after printing the package.
+
+What I expected: the same report, then a clean exit with status 0 (status 3
+would mean dependency problems; there are none).
+
+Note: the parsing and indexing code is in build/libmanifest.so; pkgidx is
+linked against it with an rpath, so no LD_LIBRARY_PATH is needed.

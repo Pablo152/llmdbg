@@ -6,8 +6,7 @@ Add the main theorems of each new proof file of the crate to the list. Files of 
 crates go in their own `AxiomCheck/<Crate>.lean`; the gate picks every file here up.
 -/
 import AxiomCheck.Tool
-import Proofs.LdbElf.Total
-import Proofs.LdbElf.Derived
+import Proofs.LdbElf
 
 -- L1, plain statements (Proofs/LdbElf/Total.lean), including ldb_bytes::read
 #assert_standard_axioms

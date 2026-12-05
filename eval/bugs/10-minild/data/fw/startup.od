@@ -1,0 +1,24 @@
+object startup.o
+section .vectors      rodata 0xc0  align=128
+section .text.reset   code   0x64  align=4
+section .text.fault   code   0x30  align=4
+
+symbol vector_table    .vectors     0x0  global object
+symbol reset_handler   .text.reset  0x0  global func
+symbol copy_data       .text.reset  0x24 local func
+symbol default_handler .text.fault  0x0  global func
+symbol hard_fault      .text.fault  0x10 global func
+
+reloc .vectors 0x0  abs32 __stack_top
+reloc .vectors 0x4  abs32 reset_handler
+reloc .vectors 0x8  abs32 default_handler
+reloc .vectors 0xc  abs32 hard_fault
+reloc .vectors 0x3c abs32 default_handler
+reloc .vectors 0x58 abs32 uart_irq
+reloc .text.reset 0x08 abs32 __data_start
+reloc .text.reset 0x0c abs32 __data_end
+reloc .text.reset 0x10 abs32 __bss_start
+reloc .text.reset 0x14 abs32 __bss_end
+reloc .text.reset 0x18 call copy_data
+reloc .text.reset 0x1c call system_init
+reloc .text.reset 0x20 call main

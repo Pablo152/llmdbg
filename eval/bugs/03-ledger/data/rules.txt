@@ -1,0 +1,22 @@
+# category            match     pattern                 sign
+fallback Sonstiges
+Miete                 prefix    "MIETE "
+Gehalt                prefix    GEHALT                  credit
+Nebenkosten           prefix    STADTWERKE
+Telefon               contains  TELEKOM
+Lebensmittel          prefix    REWE
+Lebensmittel          prefix    EDEKA
+Lebensmittel          prefix    "ALDI "
+Lebensmittel          prefix    LIDL
+Lebensmittel          contains  BIOMARKT
+Cafe                  contains  BAECKEREI
+Cafe                  prefix    "CAFE "
+Cafe                  contains  KAFFEE
+Cafe                  exact     "MENSA UNI"
+Auto                  contains  TANKSTELLE
+Auto                  prefix    "SHELL "
+Drogerie              prefix    "DM "
+Gesundheit            contains  APOTHEKE
+Gesundheit            contains  KRANKENKASSE
+Kinder                contains  MUSIKSCHULE
+Haushalt              contains  BAUMARKT

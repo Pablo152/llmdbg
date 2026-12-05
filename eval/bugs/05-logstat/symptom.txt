@@ -1,0 +1,52 @@
+logstat gives numbers that do not match the log
+================================================
+
+We use logstat to summarise the shop's nginx access logs. On this morning's
+log (data/access.log, 3000 lines) some of the per-endpoint figures are
+plainly wrong, although the totals look right.
+
+Command (from this directory):
+
+    ./build/logstat data/access.log
+
+What happens: the program exits normally (status 0), but parts of the report
+contradict the log. Excerpt:
+
+    logstat report: data/access.log
+      3000 requests, 0 malformed lines skipped
+      ...
+    top endpoints by requests
+      requests  share      bytes  avg ms  max ms  method endpoint
+           290   9.7%    1395003     137     200  POST   /api/v1/orders
+           261   8.7%       5679       2      82  GET    /healthz
+           231   7.7%    1036517      32      63  GET    /
+           166   5.5%     770175      47    1422  GET    /api/v1/products/:id
+           163   5.4%     620360       4      82  GET    /static/css/site.css
+    ...
+    server errors (5xx) by endpoint
+      errors requests   rate  endpoint
+           2       21   9.5%  /metrics
+    ...
+
+Things that are definitely wrong:
+
+  * /healthz: the only client that calls it is the load balancer
+    (10.0.0.2). The log has exactly 260 /healthz lines
+    (grep -c '"GET /healthz ' data/access.log), every one a 200 with a
+    2-byte body and a request time of 1-4 ms. The report says 261 requests,
+    5679 bytes and a maximum of 82 ms.
+  * /metrics: the report lists 2 server errors out of 21 requests. The log
+    has 19 /metrics requests and all of them returned 200.
+  * Static files (site.css, app.js, logo.png, ...) are served by nginx
+    directly and never take more than 6 ms, but the report shows maxima of
+    67-84 ms for them, and slightly higher request counts than grep finds.
+
+The header numbers (3000 requests, status class totals, 344 endpoints,
+47 clients) are correct. The program is deterministic: every run prints the
+same (wrong) report, with or without ASLR.
+
+Expected: per-endpoint figures that match the log, e.g.
+
+           260   8.7%        520       2       4  GET    /healthz
+
+and no /metrics row in the server-error table.

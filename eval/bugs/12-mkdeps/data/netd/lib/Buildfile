@@ -1,0 +1,14 @@
+# libnet: sockets, buffers and message encoding.
+OBJS = net.o buf.o proto.o
+
+libnet.a: ../gen/messages.h $(OBJS)
+	$(AR) rcs $@ $(OBJS)
+
+net.o: net.c net.h buf.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+buf.o: buf.c buf.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+proto.o: proto.c proto.h buf.h ../gen/messages.h
+	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
