@@ -113,7 +113,7 @@ fn expressions_match_gdb_print() {
         if !have_gdb() {
             return;
         }
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("print-gdb");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "3"]);
             l.ok(&["break", "add"]);
@@ -139,7 +139,7 @@ fn expressions_match_gdb_print() {
                 let o = ours(&l, e, *f).unwrap_or_else(|m| panic!("{}: print {e}: {m}", p.label));
                 assert!(same_value(&o, gval), "{}: print {e} --frame {f:?}: ours {o:?}, gdb {gval:?}", p.label);
             }
-        }
+        });
     });
 }
 

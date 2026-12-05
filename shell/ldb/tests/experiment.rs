@@ -241,10 +241,46 @@ fn threads_are_counted() {
         let th = th.get("threads").unwrap().as_arr().unwrap();
         assert_eq!(th.len(), 4, "{j}");
         assert!(th.iter().all(|t| t.get("count").unwrap().as_u64() == Some(50)));
+        // The main thread is t1 when an experiment starts the program, as under `run`
+        // (it got the first id before any worker hit the probe): the workers are t2-t5.
+        let mut ids: Vec<String> = th.iter().map(|t| t.get("thread").unwrap().as_str().unwrap().to_string()).collect();
+        ids.sort();
+        assert_eq!(ids, ["t2", "t3", "t4", "t5"], "{j}");
         // Each worker k's ids are 1000 k + i: 4 values of 50 hits.
         let k = top_counts(&capture(&j, "p1", "r->id / 1000"));
         assert_eq!(k, [("0", 50), ("1", 50), ("2", 50), ("3", 50)].into_iter().map(|(a, b)| (a.to_string(), b)).collect());
         assert_eq!(top_counts(&capture(&j, "p1", "weight")).get("3"), Some(&200));
+    });
+}
+
+/// A function re-entered by a tail call from a helper it tail-jumped to (as glibc 2.44's
+/// free is on the first free of a thread) is one call: `guard` runs its first instruction
+/// 4 times for 3 calls (gdb, as an oracle, stops 4 times), the probe counts 3 hits and
+/// reports the re-entry apart. Its call paths start at `main`: frames below it are left
+/// out, as `bt` hides them.
+#[test]
+fn a_reentry_by_a_tail_call_is_the_same_call() {
+    let (prog, _) = need_bins!().clone();
+    with_timeout(120, move || {
+        let l = Ldb::new("exp-reenter");
+        l.ok(&["open", prog.to_str().unwrap(), "--", "reenter"]);
+        let (code, j) = l.json(&["experiment", "probe guard; capture *(long *)$rdi; bt 8"]);
+        assert_eq!(code, 0, "{j}");
+        let p = probe_item(&j, "p1");
+        assert_eq!(p.get("hits").unwrap().as_u64(), Some(3), "{j}");
+        assert_eq!(p.get("reentries").and_then(|x| x.as_u64()), Some(1), "{j}");
+        assert_eq!(p.get("reentered_from").unwrap().to_string(), r#"["guard_init"]"#);
+        assert_eq!(top_counts(&capture(&j, "p1", "*(long *)$rdi")), [("0", 1), ("1", 1), ("2", 1)].into_iter().map(|(a, b)| (a.to_string(), b)).collect());
+        if have_gdb() {
+            assert_eq!(gdb_hits(&prog, &["reenter"], "guard", None, "%d", "1").len(), 4, "gdb stops at every entry");
+        }
+        let t = l.ok(&["experiment", "show", "x1"]);
+        assert!(t.has("p1 guard") && t.has(": 3 hits (and 1 re-entry by a tail call from guard_init: the same call, not counted)"), "{}", t.text);
+        let paths: Vec<Json> = items(&j).into_iter().filter(|i| i.get("frames").and_then(|f| f.as_arr()).is_some_and(|f| !f.is_empty())).collect();
+        assert_eq!(paths.len(), 1, "{j}");
+        let fns: Vec<String> = paths[0].get("frames").unwrap().as_arr().unwrap().iter().map(|f| f.get("fn").unwrap().as_str().unwrap().to_string()).collect();
+        assert_eq!(fns, ["main", "guard"], "no frames below main: {j}");
+        assert!(t.has("×3 #1: main:") && !t.has("__libc_start"), "{}", t.text);
     });
 }
 

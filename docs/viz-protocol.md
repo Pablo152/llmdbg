@@ -130,6 +130,7 @@ command whose answer changed it.
 | `thread` | string \| null | the thread that stopped |
 | `threads` | integer | threads at the current stop (`0` without a process) |
 | `breakpoints` | integer | number of breakpoints |
+| `modified` | object | `opt`: present once `ldb set` or `ldb call` changed the process (until it ends): `{"set":2,"call":1}`; output and behaviour after that are not the unmodified program's |
 | `busy` | object \| null | the control command in progress: `{"id":"c12","cmd":"continue --deadline 5","client":4242,"since":ts,"deadline":ts \| null}` |
 
 ### `run`
@@ -191,13 +192,13 @@ The program stopped (or exited). Published while the run command is finishing, b
 | `run` | integer | |
 | `command` | string \| null | the id of the command that caused the stop (`"c12"`, as in `command.start`): the control command in progress (`run`, `continue`, `kill`, ...); `null` if none is known |
 | `pid` | integer \| null | `null` after an exit |
-| `reason` | string | `"breakpoint"`, `"signal"`, `"step"`, `"finish"`, `"until"`, `"deadline"`, `"interrupted"`, `"exited"`, `"killed"`, `"exec"`, `"attached"`, `"watchpoint"`, `"probe"` (an experiment stopped at a hit of one of its probes) |
+| `reason` | string | `"breakpoint"`, `"signal"`, `"step"`, `"finish"`, `"until"`, `"deadline"`, `"interrupted"`, `"exited"`, `"killed"`, `"exec"`, `"attached"`, `"watchpoint"` (`ldb watch`), `"watchpoint-scope"` (the frame of a watched local returned; the watchpoint was deleted), `"probe"` (an experiment stopped at a hit of one of its probes) |
 | `text` | string | the stop report's first line, as the agent saw it: `"e3 breakpoint b2 (hit 1) in t2 at 0x7ffff7ea97c0 free (libc.so.6)"` |
 | `thread` | string \| null | the thread that stopped; `null` for `deadline`, `interrupted`, `attached` and exits |
 | `pc` | string \| null | its pc |
 | `where` | string \| null | its frame 0, named by the backtrace's rule (see "Naming frame 0") |
 | `threads` | integer | thread count |
-| `detail` | object | reason-specific fields, as `ldb --json` reports them: `signal`, `code`, `meaning`, `fault_addr`, `sender_pid` (signal); `addr`, `breakpoints:[{"id":"b2","hits":1}]`, `deleted` (breakpoint); `seconds`, `unresponsive` (deadline, interrupted); `code` (exited); `signal` (killed); `steps`, `asked` (step); `from`, `rax` (finish); `reached` (until); `path` (exec); `addr`, `experiment` (`"x1"`), `probe` (`"p1"`, or `"p1 (name)"`), `hit` (`"x1.50"`), `why` (`"stop after 50 hits of p1"`) (probe) |
+| `detail` | object | reason-specific fields, as `ldb --json` reports them: `signal`, `code`, `meaning`, `fault_addr`, `sender_pid` (signal); `addr`, `breakpoints:[{"id":"b2","hits":1}]`, `deleted` (breakpoint); `seconds`, `unresponsive` (deadline, interrupted); `code` (exited); `signal` (killed); `steps`, `asked` (step); `from`, `rax` (finish); `reached` (until); `path` (exec); `addr`, `experiment` (`"x1"`), `probe` (`"p1"`, or `"p1 (name)"`), `hit` (`"x1.50"`), `why` (`"stop after 50 hits of p1"`) (probe); `watch` (`"w1"`), `expr`, `hit`, `addr`, `size`, `access`, `what` (`"changed"`, `"read"`, `"accessed"`), `old`, `new`, `insn_addr`, `insn`, `insn_line`, `passed`, `deleted` (watchpoint); `watch`, `expr`, `function`, `deleted` (watchpoint-scope) |
 | `fault` | object \| null | for SIGSEGV and SIGBUS: the faulting operand (same object as in the snapshot) |
 
 ### `snapshot`
@@ -233,7 +234,10 @@ Each breakpoint: `id`, `spec` (as typed), `temporary`, `hits`, `pending` (no loc
 `line_used` (`opt`, for `file:line`: the line actually used), `error` (`opt`), `locations`.
 Each location: `addr` (string \| null before the module is loaded), `where`, `inserted`,
 `inlined` (`opt`, true for an inlined copy), `module` (`opt`). This is the object of
-`ldb breaks --json`.
+`ldb breaks --json`. `watchpoints` lists the watchpoints of `ldb watch` (empty when there
+are none; absent from older daemons), each `{"id":"w1","expr":"counter","access":"write",
+"addr":"0x404040","size":4,"slots":[{"addr":"0x404040","len":4}],"temporary":false,
+"scope":"process","armed":true,"hits":2}` (`access`: `write`, `read` or `access`).
 
 ### `modules`
 
@@ -288,7 +292,9 @@ Each probe: `id` (`"p1"`), `name` (`opt`, given with `as`), `at` (the location a
 recorded hits, most frequent first (at most 8), each
 `{"count":30,"hit":"x1.4","frames":[...],"partial":true}` with `frames` outermost first, each
 `{"fn","file","line","inlined","module"}` (`file`, `line`: string, integer \| null; `module`
-`opt`). `hit` is the first hit of that path. A probe without a digest (`depth` 0) sends one
+`opt`). `hit` is the first hit of that path. The frames below the outermost `main` are left
+out, as a backtrace's `below_main` frames are (daemons before 2026-12-05 sent them; the hub
+drops them from such recordings). A probe without a digest (`depth` 0) sends one
 path made of its own frame only, with `partial: true`; `count` is then its recorded hits.
 
 **Explored paths (F-89).** The hub merges each path into the explored-paths tree from its

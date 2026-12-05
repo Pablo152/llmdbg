@@ -121,7 +121,10 @@ fn concurrent_clients_during_a_run() {
     with_timeout(120, move || {
         let l = Ldb::new("conc");
         l.ok(&["open", p.path.to_str().unwrap(), "--", "threads", "3"]);
-        l.ok(&["run", "--deadline", "0.5"]);
+        // 1 s: the 3 workers exist by then even on a loaded machine (with 0.5 s they once
+        // did not, while the whole suite ran).
+        let r = l.ok(&["run", "--deadline", "1"]);
+        assert!(r.has("all 4 threads stopped"), "{}", r.text);
         // Client A waits in a long continue.
         let a = l.command(&["continue", "--deadline", "20"]).stdout(std::process::Stdio::piped()).spawn().unwrap();
         std::thread::sleep(Duration::from_millis(300));
@@ -224,7 +227,7 @@ fn deep_recursion_fits_the_budget() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("budget");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "recurse", "5000"]);
             let r = l.ok(&["run"]);
@@ -259,7 +262,7 @@ fn deep_recursion_fits_the_budget() {
             let (_, j) = l.json(&["bt"]);
             let rep = j.get("frames").unwrap().as_arr().unwrap().iter().find_map(|f| f.get("frames").and_then(|n| n.as_u64())).unwrap();
             assert_eq!(seen as u64, rep, "{}: every collapsed frame is listed once", p.label);
-        }
+        });
     });
 }
 

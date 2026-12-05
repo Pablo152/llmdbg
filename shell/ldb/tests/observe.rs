@@ -272,7 +272,15 @@ fn check_line(doc: &HashMap<String, (BTreeSet<String>, BTreeSet<String>)>, line:
     match t.as_str() {
         "hello" | "state" | "run" | "command.start" | "command.end" | "stop" | "heartbeat" | "modules" | "output" => check_fields(doc, &t, d, &[]),
         "breakpoints" => {
-            assert_eq!(keys(d), BTreeSet::from(["breakpoints".to_string()]));
+            // `watchpoints` is absent from recordings made before `ldb watch` existed.
+            let k = keys(d);
+            assert!(k.contains("breakpoints") && k.iter().all(|x| x == "breakpoints" || x == "watchpoints"), "{d}");
+            for w in d.get("watchpoints").and_then(|w| w.as_arr()).unwrap_or(&[]) {
+                let k = keys(w);
+                for x in ["id", "expr", "access", "addr", "size", "slots", "temporary", "scope", "armed", "hits"] {
+                    assert!(k.contains(x), "watchpoint without {x}: {w}");
+                }
+            }
             for b in arr(d, "breakpoints") {
                 let k = keys(b);
                 for x in ["id", "spec", "temporary", "hits", "pending", "locations"] {

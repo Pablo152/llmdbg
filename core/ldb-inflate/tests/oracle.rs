@@ -69,6 +69,25 @@ fn big_matrix() -> Vec<Cfg> {
 /// Compresses `data` with every configuration and checks our output.
 /// Returns the number of streams checked.
 fn check(name: &str, data: &[u8], cfgs: &[Cfg]) -> usize {
+    check_all(&[(name, data, cfgs)])
+}
+
+/// `check` of several data sets at once: each set's configurations are cut into chunks
+/// of at most 8, and the chunks (one `python3` each) run in parallel. The same streams
+/// are compressed and checked as one by one.
+fn check_all(sets: &[(&str, &[u8], &[Cfg])]) -> usize {
+    let mut jobs: Vec<(&str, &[u8], &[Cfg])> = Vec::new();
+    for &(name, data, cfgs) in sets {
+        // Big inputs: one configuration per process, as level 9 of tens of MB is slow.
+        let per = if data.len() > (4 << 20) { 1 } else { 8 };
+        for chunk in cfgs.chunks(per) {
+            jobs.push((name, data, chunk));
+        }
+    }
+    par_map(&jobs, |&(name, data, cfgs)| check_one(name, data, cfgs)).into_iter().sum()
+}
+
+fn check_one(name: &str, data: &[u8], cfgs: &[Cfg]) -> usize {
     let streams = py_compress(data, cfgs);
     for (c, z) in cfgs.iter().zip(&streams) {
         let r = if c.wbits > 0 {
@@ -162,10 +181,9 @@ fn synthetic_data() {
         return;
     }
     let cfgs = full_matrix();
-    let mut n = 0;
-    for (name, data) in synthetic() {
-        n += check(&name, &data, &cfgs);
-    }
+    let sets = synthetic();
+    let all: Vec<(&str, &[u8], &[Cfg])> = sets.iter().map(|(name, data)| (name.as_str(), data.as_slice(), cfgs.as_slice())).collect();
+    let n = check_all(&all);
     eprintln!("synthetic: {n} streams decompressed and compared");
     assert!(n > 1000);
 }
@@ -180,17 +198,17 @@ fn real_debug_sections() {
         eprintln!("gcc missing or failed; skipping");
         return;
     };
-    let mut n = 0;
     let full = full_matrix();
     let big = big_matrix();
     let mut all = Vec::new();
+    let mut sets: Vec<(&str, &[u8], &[Cfg])> = Vec::new();
     for (name, data) in &secs {
         eprintln!("{name}: {} bytes", data.len());
-        n += check(
+        sets.push((
             name,
             data,
             if data.len() < (1 << 20) { &full } else { &big },
-        );
+        ));
         all.extend_from_slice(data);
     }
     // All sections together, tens of MB.
@@ -199,6 +217,7 @@ fn real_debug_sections() {
         all.len() > 10 << 20,
         "expected tens of MB of debug sections"
     );
-    n += check("all-sections", &all, &big);
+    sets.push(("all-sections", &all, &big));
+    let n = check_all(&sets);
     eprintln!("real sections: {n} streams decompressed and compared");
 }

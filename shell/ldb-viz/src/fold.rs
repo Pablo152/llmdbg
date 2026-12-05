@@ -420,7 +420,8 @@ impl Session {
 
 impl Session {
     /// Merges the call paths of an experiment's probes into the explored-paths tree:
-    /// each path's frames (outermost first) by the same key as backtraces, adding the
+    /// each path's frames (outermost first, from the outermost `main` when it has one, as
+    /// for backtraces) by the same key as backtraces, adding the
     /// path's hit count to every node on it (`hits`, not `n`, which counts stops) and
     /// marking its innermost node with the probe. Returns whether the tree changed.
     fn add_experiment_paths(&mut self, xid: &str, data: &Json) -> bool {
@@ -430,7 +431,13 @@ impl Session {
             let mark_of = |count: u64| format!("{xid}.{pid} ×{count}");
             for path in p.get("paths").and_then(Json::as_arr).unwrap_or(&[]) {
                 let count = path.u64_of("count").unwrap_or(0);
-                let frames: Vec<PathFrame> = path.get("frames").and_then(Json::as_arr).unwrap_or(&[]).iter().map(probe_frame).collect();
+                let mut frames: Vec<PathFrame> = path.get("frames").and_then(Json::as_arr).unwrap_or(&[]).iter().map(probe_frame).collect();
+                // Frames below the outermost `main` are left out, as from stop backtraces
+                // (`below_main`), so that both merge under the same root. Daemons since
+                // 2026-12-05 leave them out themselves; older recordings have them.
+                if let Some(i) = frames.iter().position(|f| f.func == "main") {
+                    frames.drain(..i);
+                }
                 if count == 0 || frames.is_empty() {
                     continue;
                 }

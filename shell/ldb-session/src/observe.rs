@@ -887,7 +887,9 @@ fn bus(s: &Session) -> Option<&Arc<Bus>> {
 pub fn sync(s: &Session) {
     let Some(b) = bus(s) else { return };
     let state = state_json(s, b);
-    let bps = Json::obj().with("breakpoints", s.bps.iter().map(crate::commands::bp_json).collect::<Vec<_>>());
+    let bps = Json::obj()
+        .with("breakpoints", s.bps.iter().map(crate::commands::bp_json).collect::<Vec<_>>())
+        .with("watchpoints", s.watches.iter().map(crate::watch::watch_json).collect::<Vec<_>>());
     let mods = modules_json(s);
     let (st, bt, mt) = (state.to_string(), bps.to_string(), mods.to_string());
     let (cs, cb, cm) = {
@@ -972,6 +974,10 @@ fn state_json(s: &Session, b: &Bus) -> Json {
         .with("thread", Json::from(c.and_then(|c| c.tid).map(|t| s.threads.name(t))))
         .with("threads", if s.proc.is_some() { c.map(|c| c.threads.len()).unwrap_or(0) } else { 0 })
         .with("breakpoints", s.bps.len())
+        .with_opt("modified", (!s.modified.is_empty() && s.proc.is_some()).then(|| {
+            let sets = s.modified.iter().filter(|m| m.0 == "set").count();
+            Json::obj().with("set", sets).with("call", s.modified.len() - sets)
+        }))
         .with("busy", Json::Null)
 }
 

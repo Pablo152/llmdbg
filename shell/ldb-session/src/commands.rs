@@ -33,7 +33,7 @@ pub fn expected_ms(argv: &[String]) -> u64 {
         .and_then(|a| a.deadline(DEFAULT_DEADLINE, MAX_DEADLINE).ok())
         .unwrap_or(Duration::from_secs_f64(DEFAULT_DEADLINE));
     match spec.name {
-        "run" | "continue" | "stepi" | "finish" | "until" | "wait" | "experiment" => dl.as_millis() as u64 + WAIT_MARGIN_MS,
+        "run" | "continue" | "stepi" | "finish" | "until" | "wait" | "experiment" | "call" => dl.as_millis() as u64 + WAIT_MARGIN_MS,
         "open" | "attach" | "close" => 30 * 60_000,
         _ => 10 * 60_000,
     }
@@ -85,6 +85,12 @@ pub fn execute(shared: &Shared, req: &Request) -> Response {
                 let r = Err(Failure::new("usage", "ldb viz runs in the client (it starts the viewer hub, not a debugger command)").fix("ldb viz (with an ldb that has it)"));
                 finish(&mut s, req, Some(spec), r, None)
             }
+            "batch" => {
+                // Also the client's: it sends each command of the batch on its own.
+                let mut s = shared.lock();
+                let r = Err(Failure::new("usage", "ldb batch runs in the client (it sends each command to the daemon); a batch cannot contain a batch").fix("ldb batch <<'EOF' ... EOF (from a shell)"));
+                finish(&mut s, req, Some(spec), r, None)
+            }
             _ => unreachable!(),
         },
     }
@@ -120,9 +126,10 @@ fn busy_failure(b: &Busy) -> Failure {
 
 /// Runs a control command: marks the session busy, takes the target.
 fn control(shared: &Shared, req: &Request, spec: &Spec, args: &Args) -> Response {
-    let runs = matches!(spec.name, "run" | "continue" | "stepi" | "finish" | "until" | "experiment");
+    let runs = matches!(spec.name, "run" | "continue" | "stepi" | "finish" | "until" | "experiment" | "call");
     let deadline = if runs {
-        match args.deadline(DEFAULT_DEADLINE, MAX_DEADLINE) {
+        let def = if spec.name == "call" { crate::call::DEFAULT_DEADLINE } else { DEFAULT_DEADLINE };
+        match args.deadline(def, MAX_DEADLINE) {
             Ok(d) => Some(d),
             Err(f) => {
                 let mut s = shared.lock();
@@ -165,6 +172,9 @@ fn control(shared: &Shared, req: &Request, spec: &Spec, args: &Args) -> Response
         "break" | "tbreak" => cmd_break(shared, &mut tg, args, spec.name == "tbreak"),
         "delete" => cmd_delete(shared, &mut tg, args),
         "experiment" => crate::experiment::cmd_experiment(shared, &mut tg, args, dl.unwrap(), req),
+        "watch" => crate::watch::cmd_watch(shared, &mut tg, args),
+        "call" => crate::call::cmd_call(shared, &mut tg, args, dl.unwrap()),
+        "set" => crate::call::cmd_set(shared, &mut tg, args),
         _ => Err(Failure::new("internal", format!("no handler for {}", spec.name))),
     };
     drop(tg);
@@ -197,6 +207,7 @@ fn read_cmd(s: &mut Session, t: Option<&Target>, spec: &Spec, a: &Args, req: &Re
         "breaks" => cmd_breaks(s),
         "modules" => cmd_modules(s),
         "output" => cmd_output(s, a),
+        "find" => crate::find::cmd_find(s, t, a, req.budget),
         "args" | "locals" | "print" => {
             let fmt = match cmdline::format_suffix(req.argv.first().map(|x| x.as_str()).unwrap_or("")) {
                 Some(f) => crate::pexpr::PrintFormat::parse(f)?,
@@ -268,6 +279,7 @@ fn cmd_open(shared: &Shared, tg: &mut Option<Target>, a: &Args, req: &Request) -
     let mut s = shared.lock();
     s.modules.cache.insert(path.clone(), m.clone());
     s.modules.main = Some(m.clone());
+    let dropped: Vec<String> = s.watches.drain(..).map(|w| format!("w{}", w.id)).collect();
     s.program = Some(Program { path: path.clone(), args: a.rest.clone(), env: req.env.clone(), cwd, stdin });
     // Breakpoints from before: resolve again in the new program.
     let mut bps = std::mem::take(&mut s.bps);
@@ -307,6 +319,9 @@ fn cmd_open(shared: &Shared, tg: &mut Option<Target>, a: &Args, req: &Request) -
     crate::modules::split_notes(&m, &mut d);
     if !m.elf.has_dwarf() {
         d.note("warning: no DWARF: functions come from the ELF symbol table; no file:line".to_string());
+    }
+    if !dropped.is_empty() {
+        d.note(format!("note: watchpoints {} were deleted (their addresses belong to the previous program)", dropped.join(" ")));
     }
     d.note("next: ldb run [--deadline S] (to a crash or breakpoint) | ldb break <function|file:line> | ldb help (quick reference)".to_string());
     Ok(d)
@@ -407,7 +422,7 @@ fn cmd_stepi(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadline: Insta
     let out_from = s.output_len();
     let t = live(&s, tg)?;
     drop(s);
-    let r = exec::stepi(t, tid, n, deadline, &flag);
+    let r = exec::stepi(shared, t, tid, n, deadline, &flag);
     let d = end_run(shared, tg, r, out_from)?;
     // Show the instruction now at the pc.
     let mut d = d;
@@ -500,6 +515,9 @@ fn cmd_kill(shared: &Shared, tg: &mut Option<Target>) -> CmdResult {
     let mut d = Doc::new("kill", format!("killed pid {}; breakpoints are kept for the next run", pid.unwrap_or(0)), Json::obj().with("pid", pid.unwrap_or(0)));
     if let Err(e) = r {
         d.note(format!("warning: {e}"));
+    }
+    for n in std::mem::take(&mut s.pending_notes) {
+        d.note(format!("note: {n}"));
     }
     Ok(d)
 }
@@ -644,15 +662,27 @@ fn cmd_break(shared: &Shared, tg: &mut Option<Target>, a: &Args, tbreak: bool) -
 
 fn cmd_delete(shared: &Shared, tg: &mut Option<Target>, a: &Args) -> CmdResult {
     let mut s = shared.lock();
+    let mut watches: Vec<u32> = Vec::new();
     let ids: Vec<u32> = if a.pos.iter().any(|p| p == "all") {
+        watches = s.watches.iter().map(|w| w.id).collect();
         s.bps.iter().map(|b| b.id).collect()
     } else {
-        a.pos
-            .iter()
-            .map(|p| p.trim_start_matches('b').parse::<u32>().map_err(|_| Failure::new("usage", format!("not a breakpoint id: {p:?} (use b1, b2, ... or all)"))))
-            .collect::<Result<_, _>>()?
+        let mut v = Vec::new();
+        for p in &a.pos {
+            if let Some(w) = p.strip_prefix('w').and_then(|x| x.parse::<u32>().ok()) {
+                watches.push(w);
+                continue;
+            }
+            v.push(p.trim_start_matches('b').parse::<u32>().map_err(|_| Failure::new("usage", format!("not a breakpoint or watchpoint id: {p:?} (use b1, w1, ... or all)")))?);
+        }
+        v
     };
     let mut gone = Vec::new();
+    for id in &watches {
+        let alive = s.proc.is_some();
+        crate::watch::delete(&mut s, if alive { tg.as_mut() } else { None }, *id)?;
+        gone.push(format!("w{id}"));
+    }
     for id in &ids {
         let Some(i) = s.bps.iter().position(|b| b.id == *id) else {
             return Err(Failure::new("not-found", format!("no breakpoint b{id}")).fix("ldb breaks"));
@@ -665,7 +695,11 @@ fn cmd_delete(shared: &Shared, tg: &mut Option<Target>, a: &Args) -> CmdResult {
 }
 
 fn cmd_breaks(s: &mut Session) -> CmdResult {
-    let mut d = Doc::new("breaks", format!("{} breakpoint{}", s.bps.len(), if s.bps.len() == 1 { "" } else { "s" }), Json::obj().with("count", s.bps.len())).key("breakpoints");
+    let mut head = format!("{} breakpoint{}", s.bps.len(), if s.bps.len() == 1 { "" } else { "s" });
+    if !s.watches.is_empty() {
+        head.push_str(&format!(", {} watchpoint{}", s.watches.len(), if s.watches.len() == 1 { "" } else { "s" }));
+    }
+    let mut d = Doc::new("breaks", head, Json::obj().with("count", s.bps.len()).with("watchpoints", s.watches.len())).key("breakpoints");
     for b in &s.bps {
         d.push(bp_text(b), bp_json(b));
         if b.locs.len() > 1 {
@@ -673,6 +707,9 @@ fn cmd_breaks(s: &mut Session) -> CmdResult {
                 d.push(format!("  b{}.{} {}", b.id, i + 1, loc_text(l)), Json::obj().with("location_of", format!("b{}", b.id)).with("loc", loc_json(l)));
             }
         }
+    }
+    for w in &s.watches {
+        d.push(crate::watch::watch_text(w), crate::watch::watch_json(w));
     }
     Ok(d)
 }
@@ -799,6 +836,18 @@ fn cmd_status(s: &mut Session) -> CmdResult {
         format!("breakpoints {} ({} pending)", s.bps.len(), s.bps.iter().filter(|b| b.locs.is_empty()).count()),
         Json::obj().with("breakpoints", s.bps.len()),
     );
+    if !s.watches.is_empty() {
+        d.push(format!("watchpoints {}", s.watches.iter().map(|w| format!("w{} {}", w.id, w.expr)).collect::<Vec<_>>().join(", ")), Json::obj().with("watchpoints", s.watches.len()));
+    }
+    if s.proc.is_some() && !s.modified.is_empty() {
+        let list: Vec<String> = s.modified.iter().map(|m| m.1.clone()).collect();
+        let shown: Vec<String> = list.iter().rev().take(8).rev().cloned().collect();
+        let more = if list.len() > shown.len() { format!(" (and {} earlier)", list.len() - shown.len()) } else { String::new() };
+        d.push(
+            format!("MODIFIED this process was changed by ldb set/call{more}: {}", shown.join("; ")),
+            Json::obj().with("modified", list),
+        );
+    }
     d.push(format!("modules {} loaded", s.modules.loaded.len()), Json::obj().with("modules", s.modules.loaded.len()));
     d.push(format!("session {} in {}", s.paths.name, s.paths.dir.display()), Json::obj().with("session", s.paths.name.as_str()).with("dir", s.paths.dir.display().to_string()));
     d.push(format!("journal {} ({} entries)", s.paths.journal.display(), s.journal.seq), Json::obj().with("journal", s.paths.journal.display().to_string()));
@@ -1159,10 +1208,15 @@ fn cmd_info(s: &mut Session, t: Option<&Target>, a: &Args) -> CmdResult {
     if let Some(f) = &sym.func {
         let off = x.wrapping_sub(sym.func_low.unwrap_or(x));
         let what = if sym.data { "data symbol" } else { "function" };
-        d.push(
-            format!("{what} {f}+{off:#x} (from {})", if sym.from_dwarf { "DWARF" } else { "the ELF symbol table" }),
-            Json::obj().with(if sym.data { "data" } else { "function" }, f.as_str()).with("offset", off).with("source", if sym.from_dwarf { "dwarf" } else { "elf" }),
-        );
+        // A GOT slot (`malloc@got`, `errno@gottpoff`; crate::plt) is named from its
+        // relocation.
+        let slot = |suffix: &str| f.strip_suffix(suffix).filter(|_| sym.data && !sym.from_dwarf);
+        let (text, source) = match (slot("@got"), slot("@gottpoff")) {
+            (Some(g), _) => (format!("GOT slot {f}+{off:#x} (holds the address of {g}, from its relocation)"), "relocation"),
+            (_, Some(g)) => (format!("GOT slot {f}+{off:#x} (holds the offset of TLS {g} from the thread pointer, from its relocation)"), "relocation"),
+            _ => (format!("{what} {f}+{off:#x} (from {})", if sym.from_dwarf { "DWARF" } else { "the ELF symbol table" }), if sym.from_dwarf { "dwarf" } else { "elf" }),
+        };
+        d.push(text, Json::obj().with(if sym.data { "data" } else { "function" }, f.as_str()).with("offset", off).with("source", source));
     }
     if let Some(l) = &sym.line {
         d.push(format!("line {}:{} column {} ({})", l.file, l.line, l.column, l.path), Json::obj().with("file", l.file.as_str()).with("line", l.line).with("column", l.column).with("path", l.path.as_str()));
@@ -1380,7 +1434,10 @@ fn elision_note(text: &str) -> String {
 }
 
 fn cmd_vars(s: &mut Session, t: Option<&Target>, which: &str, a: &Args, budget: usize, fmt: crate::pexpr::PrintFormat) -> CmdResult {
-    let Some(t) = t else {
+    let Some(t) = t.filter(|_| s.proc.is_some()) else {
+        if s.busy.is_none() {
+            return Err(s.no_process());
+        }
         return Err(Failure::new("busy", "the target is running; variables are read from the stopped process").fix("ldb wait or ldb interrupt"));
     };
     if which == "print" {
@@ -1523,67 +1580,11 @@ fn cmd_journal(s: &mut Session, a: &Args) -> CmdResult {
     Ok(d)
 }
 
-/// The operator's quick reference: `ldb help`, and the opening section of `docs/cli.md`
-/// (a test keeps the two identical and under its size limit).
-pub const QUICK_REFERENCE: &str = include_str!("quickref.txt");
-
-pub fn cmd_help(a: &Args) -> CmdResult {
-    if let Some(c) = a.pos.first() {
-        let spec = cmdline::find(c).ok_or_else(|| Failure::new("not-found", format!("no command {c:?}")).fix("ldb help"))?;
-        let mut d = Doc::new("help", format!("ldb {}: {}", spec.usage, spec.help), Json::obj().with("command", spec.name).with("usage", spec.usage).with("help", spec.help));
-        if !spec.aliases.is_empty() {
-            d.note(format!("aliases: {}", spec.aliases.join(", ")));
-        }
-        d.note("global: --json, --budget N (tokens, default 1500), --session NAME".to_string());
-        return Ok(d);
-    }
-    // The quick reference, one item per line; JSON also lists every command's syntax.
-    let mut lines = QUICK_REFERENCE.lines();
-    let head = lines.next().unwrap_or_default();
-    let commands: Vec<Json> = cmdline::COMMANDS.iter().map(|c| Json::obj().with("command", c.name).with("usage", c.usage).with("help", c.help)).collect();
-    let mut d = Doc::new("help", head, Json::obj().with("commands", commands).with("count", COUNT)).key("lines");
-    for l in lines {
-        d.push(l, Json::Str(l.to_string()));
-    }
-    Ok(d)
-}
-
-const COUNT: usize = cmdline::COMMANDS.len();
+pub use crate::help::{cmd_help, QUICK_REFERENCE};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The quick reference is `ldb help` and the opening section of docs/cli.md, verbatim,
-    /// well under 1,500 tokens (by the renderer's bytes/3 estimate), and names only real
-    /// commands.
-    #[test]
-    fn quick_reference_is_small_and_the_opening_of_cli_md() {
-        let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli.md")).unwrap();
-        let a = doc.find("## Quick reference").expect("a quick reference section");
-        let b = doc.find("## 1. Working model").expect("section 1");
-        assert!(!doc[..a].contains("\n## "), "the quick reference is the first section");
-        let section = &doc[a..b];
-        assert!(section.contains(&format!("```text\n{QUICK_REFERENCE}```")), "docs/cli.md and quickref.txt differ");
-        assert!(section.contains("reference material"));
-        let t = out::tokens(section.len());
-        assert!(t <= 1100, "quick reference section: {t} tokens (bytes/3)");
-        // `ldb help` prints it whole under the default budget.
-        let st = out::Status { text: "[no daemon: session default is not running]".into(), json: Json::obj() };
-        let mut h = out::Handles::default();
-        let text = out::render(&cmd_help(&Args::default()), &st, out::Format::Text, out::DEFAULT_BUDGET, &mut h);
-        assert!(text.starts_with(QUICK_REFERENCE), "{text}");
-        assert_eq!(h.cuts, 0);
-        assert!(out::tokens(text.len()) <= 1100);
-        // Every `ldb <word>` names a command.
-        for w in QUICK_REFERENCE.split("ldb ").skip(1) {
-            let word: String = w.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '/' || *c == '_').collect();
-            if word.is_empty() || word == "quick" || word == "command" {
-                continue;
-            }
-            assert!(cmdline::find(&word).is_some(), "the quick reference names an unknown command {word:?}");
-        }
-    }
 
     #[test]
     fn elision_notes_name_each_handle() {

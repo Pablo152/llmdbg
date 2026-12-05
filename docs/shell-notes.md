@@ -340,7 +340,8 @@ crates below it; all existing tests still pass, and each addition has its own te
 
 ## The daemon and the client (`ldb-session`, `ldb`)
 
-Design notes; the command reference and the output rules are in `docs/cli.md`.
+Design notes; the command reference and the output rules are in the operator's manual
+(`docs/cli.md`, the start page, and its topics in `docs/cli/`).
 
 - **Locks.** The session (`Shared::sess`) and the target (`Shared::target`) are locked
   separately. A control command marks the session busy under its lock, then takes the
@@ -823,7 +824,7 @@ operand and instruction) and, through ldb-fmt, ldb-cxx (C++ standard-library con
 ## Experiments (`ldb experiment`, 2026-12-05)
 
 `shell/ldb-session/src/experiment.rs` drives the `ldb-probe` engine (core) against the live
-process; `docs/cli.md` ("Experiments") is the operator's view.
+process; `docs/cli/experiments.md` (`ldb help experiments`) is the operator's view.
 
 - **One loop in the daemon.** The command holds the target for the whole run (a control
   command, interruptible, deadline as for `continue`) and takes the session lock at each
@@ -867,3 +868,203 @@ random drives and texts), `shell/ldb/tests/experiment.rs` (end to end on
 `tests/inferiors/probes.c` and `probes.cc`, counts and values against gdb scripts), the
 transcript `docs/examples/experiment.txt`, and the hub's `experiment` folding
 (`shell/ldb-viz/tests/hub.rs`).
+
+## Watchpoints, batches, calls, `set` and `find` (2026-12-05)
+
+Five commands closing gaps seen in evaluation transcripts, where a gdb agent did in one
+step what an ldb agent needed several for. The operator's view is in the topics
+`watch`, `batch`, `call`, `set` and `find` of `docs/cli/` (`ldb help <topic>`); the design
+points are here.
+
+- **`ldb-target`: `Target::run_alone(tid, deadline)`.** A new engine mode `Alone(tid)`:
+  only that thread is restarted; internal stops of it restart it, other threads stay in
+  their ptrace-stop (new threads it creates stay at their initial stop). It returns that
+  thread's first reportable event, the process's exit, or `DeadlineExpired` (deadline or
+  interrupt flag; the thread is then interrupted). The thread's pending and deferred
+  signals and group-stop flag are set aside for the run and put back after, so a signal
+  the run raised is dropped and the one of the original stop is still delivered by the
+  next `resume`; events queued for the thread are taken out and put back in front.
+  Test: `threads::run_alone_keeps_the_other_threads_stopped` (4 counting threads; one runs
+  alone for 300 ms, the others' counters, pcs and queued events are unchanged).
+- **Watchpoints (`watch.rs`).** The expression is compiled and evaluated by `pexpr`
+  (`evaluate_in_frame`, shared with `call` and `set`), which also says whether it used the
+  frame (a local, `this`, a register); the result must be in memory. Its bytes are covered
+  by aligned 1/2/4/8 pieces (`pieces`), one debug register each. A trigger is compared
+  with the last bytes read: unchanged writes are counted (`passed`), `--read` passes the
+  triggers that changed the value (x86 has no read-only slots). Old and new values are
+  rendered from bytes by the expression's type (`pexpr::render_bytes`: ldb-cexpr's plan
+  with a direct location, then ldb-fmt). The accessing instruction is the last of
+  `inspect::before_pc`. Lifetime: no frame used → `Fixed`, re-armed at the same address by
+  `exec::launch` (notes go to `Session::pending_notes`, drained by the next stop report);
+  frame used and the object on a thread's stack (the first frame whose CFA is above it) →
+  `Frame`: a breakpoint at that frame's return address, checked against the thread and
+  `sp >= CFA` in `run_loop`, deletes it and stops (`StopKind::WatchScope`); otherwise
+  `Process`. Experiments pass user watchpoints (`watch::experiment_pass`).
+- **`probe watch EXPR` and `set` in experiments.** ldb-probe's spec gained `LOC_WATCH`
+  (default call-path depth `WATCH_DEPTH` = 4) and per-probe `set` spans (`MAX_SETS` = 4);
+  the engine is unchanged. The shell inserts the watch probe's debug registers before any
+  probe breakpoint (so they get the slots), and treats each trigger as a hit of that
+  probe at the writer's pc: sites keyed by (probe, pc), compiled in the writer's scope.
+  `set` actions are compiled per site (refused before the run if they compile nowhere),
+  evaluated after the hit's captures, converted by `call::assign_bytes`, and written once
+  the hit's reads are done.
+- **`call` and `set` (`call.rs`).** Parameter and return types come from the function's
+  DIE children (`DW_TAG_formal_parameter`, `DW_TAG_unspecified_parameters`) and are
+  classified with ldb-cexpr's `dw::resolve`/`class_of`. The call returns to the main
+  program's entry point (a software breakpoint there; gdb's `AT_ENTRY_POINT`), with the
+  stack pointer 256 bytes below the original one, 16-byte aligned, `orig_rax = -1`, DF and
+  TF clear. Saved and restored: the general registers, the XSAVE area (else the FP
+  registers), the 64 KiB below the stack pointer (its readable part). The session's
+  `modified` list feeds the status line (`MODIFIED by 1 set, 2 calls`), `status` and the
+  viewer's `state.modified` (`docs/viz-protocol.md`); it is cleared by a new process.
+- **`batch` (`batch.rs`, client side).** The client splits the script, checks every command
+  with `cmdline::parse` before running any, then sends each as its own request through
+  `client::send` (the refactored body of `client::main`), so journal and viewer see
+  ordinary commands. The budget share is `max(left / commands left, 100)`.
+- **`find` (`find.rs`).** Ranges come from `/proc/<pid>/maps` (readable mappings only, never
+  `[vvar]`); reads of 1 MiB overlapping by the pattern's length; matches annotated by
+  `inspect::Annotator`. Caps: 256 MiB scanned, 10,000 matches per call.
+- **Tests.** `ldb/tests/gaps.rs` on `tests/inferiors/gaps.c` (gcc -O0, without and with
+  PIE): watch hits equal to gdb's `watch -l` (values, function, line), the text report,
+  restart re-arming, `--read`/`--access`, frame scope, the experiment's writers by call path
+  over two threads and `main`, its `set` action, batches (a stop in the middle, errors,
+  checks before running, the shared budget, JSON), calls (int, short, six arguments,
+  double, `char *`, structure pointer, output; a crash, a breakpoint and the deadline
+  inside the call with the registers compared before and after), `set` (conversions,
+  refusals, registers, the program's output after a fix) and `find`. Unit tests: watch
+  pieces, batch splitting and budget shares, call and assignment parsing, find patterns
+  and scanning, the probe spec's `watch` and `set`.
+
+## The operator's manual: a start page and topics (`help.rs`, 2026-12-05)
+
+In the first evaluation (ldb against gdb on seeded bugs) every solver was told to read
+`docs/cli.md` first. At 55 KB (about 18k tokens) it was more than a harness shows in one
+tool result: solvers spent 2 to 5 calls paging through it and then carried it in every
+later turn, most of ldb's per-bug overhead against gdb. The manual is now split:
+
+- **`docs/cli.md`, the start page** (at most 12 KB, a test): what ldb is, the quick
+  reference (`src/quickref.txt`, verbatim), "how to work" (the strategies that made
+  sessions cheap: `batch`, experiments instead of breakpoint loops, `watch` for writers,
+  `find` for data without debug info, `set`/`call` to test a fix, deadlines for hangs) and
+  the index of the topics.
+- **`docs/cli/<topic>.md`, one file per topic** (25, each at most 12 KB, a test), embedded
+  in the binary with `include_str!` (`help::TOPICS`), so a frozen binary carries the manual
+  it was built with. `ldb help <topic>` prints one whole: `Doc::whole` exempts it from the
+  budget (the renderer's only exception). The first line of each file is
+  `# <topic>: <summary>`; the summaries make the list `ldb help` prints after the quick
+  reference (1,449 tokens in all, under the default budget, a test) and the start page's
+  index (a test compares them).
+- **`ldb help <command>`** still gives the syntax, plus `details: ldb help <topic>`
+  (`help::topic_of`); a name that is both (watch, find, set, call, batch) prints the topic.
+  An unknown name is `not-found` with a `fix:` naming up to three close topics or commands
+  (prefix, substring, edit distance, or the name extending a topic: `watchpoints`).
+- **Tests** (`help.rs`): the files of `docs/cli/` are exactly the topics and equal the
+  embedded texts; sizes; the start page's quick reference, sections and index; every
+  command documented in its topic with its aliases, every flag somewhere in the manual,
+  every `ldb help <word>` of the manual resolving; close matches. `ldb/tests/help.rs` runs
+  `ldb help` without a daemon, with one, in JSON and in a batch.
+- Every statement of the old manual was moved, checked by a script (commands, flags,
+  identifiers, error codes, code spans and every example line of the old file are present
+  in the new set), and the stale ones fixed: PLT calls are symbolized (`<printf@plt>`,
+  `break printf@plt`), the `viz` error code, `close` answering without a daemon, the
+  `[no daemon for session NAME]`, `[batch: nothing was run]` and `[viz | ...]` status
+  lines, `find` and `more vN` needing the stopped process, `find` using address
+  expressions, `--thread` on every command that takes it, the item keys of `call`, `find`
+  and `more vN`, the experiment JSON's `error` reason, and the help texts of `disas`
+  (mnemonics), `frame` (optional id) and `interrupt` (any run command).
+
+## Probe re-entries, PLT names, thread ids, the viewer, test time (2026-12-05)
+
+- **A probe on `free` counted two hits per call.** Not a probe placed twice: glibc 2.44's
+  `free` (`__libc_free`, `cfree` and `free` are one address) leaves by `jmp
+  tcache_free_init` on the first free of a thread (and by `jmp tcache_double_free_verify`
+  when a chunk carries the tcache key), and both helpers end with `jmp __libc_free`: the
+  first instruction of `free` runs twice for one call, with the same `rdi`, stack pointer
+  and return address. gdb's `break free` stops twice too. `crate::reentry` finds such
+  jumps statically when a function probe is placed: it decodes the function (DWARF range,
+  else ELF symbol extent) with ldb-x86, takes the targets of its direct jumps that leave
+  it (tail calls), decodes each target function, and keeps its direct jumps to the
+  function's entry. Each gets a breakpoint of the experiment's own; when one is reached
+  and the function's recent entries in that thread (kept per probe site: entry stack
+  pointer, from the CFA for a post-prologue site, and return address) include the current
+  stack pointer and return address, the thread's next hit there is a re-entry: not given
+  to the engine, counted apart (`1 hit (and 1 re-entry by a tail call from
+  tcache_free_init: the same call, not counted)`, JSON `reentries`, `reentered_from`).
+  The aliases of other libc functions share one location (`probe free; probe cfree; probe
+  __libc_free` count 1 hit each); ELF names now prefer the name a program calls over an
+  internal alias whatever the binding (`calloc` over global `__libc_calloc`, `printf`
+  over `_IO_printf`). Test: `probes reenter` (tests/inferiors/probes.c), an assembly
+  `guard` re-entered by `guard_init` exactly as `free` is: gdb stops 4 times, the probe
+  counts 3 hits and 1 re-entry. `ldb break free` still stops twice, as gdb does.
+- **Call paths and the explored-paths tree.** A probe's call path now leaves out the frames
+  below the outermost `main`, as `bt` and the snapshot (`below_main`) do, so a stop's
+  backtrace and probe hits through the same calls merge under one root; the hub applies
+  the same rule to older recordings. Counts of one print singular (`1 hit`, `stop after 1
+  hit`, `passed 1 time`) in ldb and in the page.
+- **Thread ids.** `new_process` numbers the new process's main thread (tid = pid) first,
+  then its other threads in tid order, whatever command started it: an experiment whose
+  first probe hits come from workers no longer makes the main thread `t3`.
+- **PLT names** (`crate::plt`). `call 0x401050` is now `call 0x401050 <printf@plt>` in
+  `disas`, frame names and `info`, and `break printf@plt` breaks on the stub. The PLT
+  sections (`.plt`, `.plt.sec`, `.plt.got`) are decoded rather than read by layout: every
+  `jmp QWORD PTR [rip+X]` is a stub, starting at the `endbr64` before it if any, and the
+  dynamic relocation of slot X (`JUMP_SLOT`, `GLOB_DAT`; `IRELATIVE` as `*ABS*+0x...@plt`)
+  names it. Compared with objdump (as an oracle only) on gcc and clang builds, lazy, `-z
+  now`, IBT (`-z ibtplt`, `.plt.sec`), PIE and not, ld and lld, libc, libm and
+  libstdc++: 2,646 names, all equal (C++ names in ldb's demangled style). Without a
+  process, `disas` now names branch targets and RIP-relative addresses at link-time
+  addresses (before, none were named). Two bugs found on the way: lld places its code
+  segment in the same file page as the headers, so the code mapping maps file offset 0
+  too and was taken for a second image of the program with a wrong bias (every code
+  address of an lld-linked program was `??` at run time); `modules::refresh` now skips an
+  offset-0 mapping inside an image already found. Tests: `disas_text_matches_objdump`
+  compares every name objdump gives (PLT included), and `plt_entries_are_named_as_objdump_names_them`
+  builds six layouts.
+- **GOT slot names** (`crate::plt`, `Index::function_at`). A RIP-relative operand that
+  reads a GOT slot is named after the slot's relocation, `<malloc@got>` (objdump:
+  `<malloc@GLIBC_2.2.5>`): `-fno-plt` and `noplt` calls (`call QWORD PTR [rip+X]`), PIC
+  address loads and the PLT stubs' jumps; `GLOB_DAT`/`JUMP_SLOT` symbols anywhere, and in
+  `.got` also `R_X86_64_64`, `IRELATIVE` (the IFUNC at the resolver, `strlen@got`) and
+  `RELATIVE` (the symbol at the address). `TPOFF64` slots hold a TLS offset, not an
+  address: `<errno@gottpoff>`. The suffix keeps the slot apart from the function for a
+  reader. Every symbolization path goes through `function_at`, so `disas`, the stop
+  report's `insn:`/`next instruction:` lines, `info` (`GOT slot malloc@got+0x0 (holds the
+  address of malloc, from its relocation)`) and value annotations agree, before and after
+  `run`. Compared with objdump (as an oracle only) on the gcc/clang, ld/lld, PIE and
+  non-PIE, `-fno-plt` builds of the test and on /usr/bin and /lib64 binaries (ls, bash,
+  git, ssh, libc, libm, libstdc++, libcurl, libssl, ...; 36 files): 10,063 references to
+  slots objdump names, all named alike (5,054 exactly, 5,007 where objdump adds a bogus
+  offset to the right name, `calloc@@GLIBC_2.2.5+0xf4a90`, 2 demangled); 128 more named
+  by ldb only (IFUNC slots, objdump's `_GLOBAL_OFFSET_TABLE_+0x18`). Not named: slots
+  without a relocation (static `.got`, RELR), TLS slots of a module's own variables
+  (`TPOFF64` without a symbol: libc's `_GLOBAL_OFFSET_TABLE_+0x278`, 1,944 references in
+  libc) and TLS descriptor slots. Test:
+  `got_slots_are_named_as_objdump_names_them` (eight builds; static IFUNC slots checked
+  against readelf and objdump's symbol table; a store into a RELRO slot names it in the
+  crash report).
+- **The viewer.** The execution tree names a command on one line: an argument written on
+  several lines (an experiment's spec) has its statements joined with `; `, the line is
+  cut at 72 characters and the full text is the hover title. A session whose process
+  `ldb set` or `ldb call` changed (`state.modified`) carries a MODIFIED pill in the rail
+  and in the session head (with the counts there), listing the set and call commands on
+  hover. A watchpoint stop shows `expr old → new` and the instruction that wrote it
+  (`written by 0x401155 mov DWORD PTR [rip+0x1eb1],eax ... (ledger.c:9)`) in the stop line
+  and the execution tree; the breakpoints tab lists the watchpoints after the breakpoints,
+  from the `watchpoints` array the daemon now adds to the `breakpoints` event. Fixture:
+  `shell/ldb-viz/tests/fixtures/watch-modified.events.jsonl`, a recorded session (paths
+  rewritten to `/work`).
+- **Test time.** `cargo test --workspace` ran its 102 test binaries in 143.6 s (the sum
+  of each binary's run, measured one by one; cargo runs them one after another), now in
+  about 79 s. Nothing was dropped or made smaller: loops of independent work now run on
+  several threads, with the same inputs (mutants are still made one by one from the same
+  seed, then checked in parallel batches; the totals printed are unchanged): the C
+  expression oracle's 24 compiler variants (12.7 s to 1.3 s), the zlib oracle's
+  compression jobs (10.5 s to 2.0 s), the split-DWARF builds and gdb comparisons (7.4 s
+  to 1.0 s), the e2e loops over the four builds of prog.c in control, crash, daemon,
+  print and vars (`par_each`; control 7.0 s to 2.4 s), the disassembler sweep's 24
+  compilations (6.7 s to 1.4 s), the x87/binary128 formatting (5.7 s to 0.8 s), the
+  mutation tests of ldb-cfi (4.6 s to 0.6 s), ldb-dwarf (7.0 s to 2.8 s), ldb-line,
+  ldb-scope, ldb-symbols and ldb-inflate, the C++ container oracle (2.8 s to 0.5 s), the
+  symbol oracle (3.0 s to 0.3 s) and ldb-probe's random drives. One test got slower on
+  purpose: `concurrent_clients_during_a_run` runs 1 s instead of 0.5 s before looking at
+  the workers, which once were not all started within 0.5 s on a loaded machine.

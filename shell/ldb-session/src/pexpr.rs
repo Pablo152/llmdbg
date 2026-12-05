@@ -507,6 +507,91 @@ fn print_in(s: &mut Session, t: &Target, tid: ldb_target::Tid, fs: Option<&Frame
     Ok(Printed { value: value_text, truncated: cut, location, notes })
 }
 
+/// An expression evaluated for `ldb watch` and `ldb call`: the compiled expression, its
+/// value, the unit it was compiled in, and whether it needed the frame (a variable of the
+/// frame, `this` or a register): then its result is only meaningful in that frame.
+pub(crate) struct Evaluated {
+    pub(crate) expr: Box<ldb_cexpr::Expr>,
+    pub(crate) value: Value,
+    pub(crate) home: Home,
+    pub(crate) frame_used: bool,
+}
+
+/// Compiles and evaluates `text` in display frame `n` of `tid` (its backtrace computed),
+/// as `print` does, without rendering it.
+pub(crate) fn evaluate_in_frame(s: &Session, t: &Target, tid: ldb_target::Tid, n: usize, frame_id: &str, text: &str) -> Result<Evaluated, Failure> {
+    let fs = vars::frame_scope(s, tid, n).ok();
+    let phys = s.current.as_ref().and_then(|c| c.bts.get(&tid)).and_then(|bt| bt.frames.get(n).and_then(|f| bt.phys.get(f.phys)).copied());
+    let fs = fs.as_ref();
+    let var_names: Vec<String> = match fs {
+        Some(f) => {
+            let view = f.ux.view(&f.module.index, &f.module.elf);
+            f.vars.iter().map(|v| view.and_then(|w| w.name(v.name)).unwrap_or_default()).collect()
+        }
+        None => Vec::new(),
+    };
+    let mut home = match fs {
+        Some(f) => Home { m: f.module.clone(), path: f.path.clone(), ux: f.ux.clone(), cxx: f.cxx, frame: true },
+        None => fallback_home(s, phys.map(|p| p.lookup_pc()).unwrap_or(0)).ok_or_else(|| {
+            Failure::new("symbols", "no module here has DWARF type information to evaluate an expression in").fix("ldb regs | ldb mem <address-expr> [length] (registers and memory need no types)")
+        })?,
+    };
+    let names = Names { s, fs, var_names };
+    let mut tries = 0;
+    let expr = loop {
+        tries += 1;
+        match compile_in(&names, &home, text) {
+            Ok(e) => break e,
+            Err(Stop::Err(e)) => return Err(expr_failure(text, e, frame_id, fs.is_some(), home.cxx)),
+            Err(Stop::Fail(f)) => return Err(f),
+            Err(Stop::Rehome(h)) if tries < 4 => home = h,
+            Err(Stop::Rehome(_)) => return Err(mixed("?")),
+        }
+    };
+    let mut mem = LiveMem::new(t);
+    let value = evaluate(&names, &home, &expr, phys, tid, &mut mem).map_err(|e| expr_failure(text, e, frame_id, fs.is_some(), home.cxx))?;
+    // A register, or an identifier that is one of the frame's variables (`this` too).
+    let mut frame_used = text.contains('$');
+    for id in 0..expr.nidents {
+        let name = String::from_utf8_lossy(expr.ident(id)).into_owned();
+        if home.frame && matches!(names.find(&name), Found::Local(_)) {
+            frame_used = true;
+        }
+    }
+    Ok(Evaluated { expr: Box::new(expr), value, home, frame_used })
+}
+
+/// Renders `bytes` as a value of the type `e` gave (`ldb watch` old and new values, `ldb
+/// call` results): as `print` shows it, elision handles removed, at most `budget` bytes.
+pub(crate) fn render_bytes(e: &Evaluated, bytes: &[u8], mem: &mut dyn Mem, budget: usize) -> String {
+    let mut v = e.value;
+    v.in_memory = false;
+    v.loaded = true;
+    v.count = 0;
+    let n = bytes.len().min(MAX_IMM);
+    v.data = [0; MAX_IMM];
+    v.data[..n].copy_from_slice(&bytes[..n]);
+    v.len = n;
+    let small = |v: &Value| {
+        let mut buf = [0u8; 512];
+        let k = show::text(&e.expr, v, &mut buf);
+        String::from_utf8_lossy(&buf[..k]).into_owned()
+    };
+    let h = &e.home;
+    let cfg = vars::config(h.cxx, vars::Style::Full);
+    let raw = match show::plan(&e.expr, &v) {
+        Ok(show::Show::Fmt(root)) => vars::render_root(&h.m.elf, &h.m.index, &h.ux, root, bytes, cfg, budget, mem).0,
+        Ok(show::Show::Text) => small(&v),
+        Ok(show::Show::TextCstr(root)) => {
+            let head = small(&v);
+            let (t, _) = vars::render_root(&h.m.elf, &h.m.index, &h.ux, root, &[], cfg, budget.saturating_sub(head.len() + 1).max(16), mem);
+            format!("{head} {t}")
+        }
+        Err(_) => bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "),
+    };
+    vars::strip_handles(&raw)
+}
+
 /// The error of an expression: ldb-cexpr's gdb-like message, the expression with the
 /// offending part marked, and the command that helps.
 pub fn expr_failure(text: &str, e: XErr, frame_id: &str, has_scope: bool, cxx: bool) -> Failure {

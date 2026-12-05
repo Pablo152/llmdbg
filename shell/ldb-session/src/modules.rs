@@ -192,7 +192,11 @@ impl ModuleSet {
                 continue;
             }
             let p = PathBuf::from(&m.path);
-            if now.iter().any(|l| l.path == p && l.lo == m.start) {
+            // Inside an image of the same file found already: lld packs segments without
+            // page alignment of their file offsets, so its code segment's mapping maps
+            // file offset 0 too (`0x201000` for a code segment at `0x201760`, offset
+            // `0x760`), and is not a second image.
+            if now.iter().any(|l| l.path == p && m.start >= l.lo && m.start < l.hi) {
                 continue;
             }
             if let Some(l) = self.loaded.iter().find(|l| l.path == p && l.lo == m.start) {

@@ -276,7 +276,81 @@ fn page_renders_recordings_in_headless_chromium() {
         }
         let tree_stops = b.eval("[...document.querySelectorAll('[data-tab=tree]')].length && (document.querySelector('[data-tab=tree]').click(), document.querySelectorAll('.tree .stopn').length)");
         assert!(tree_stops.as_u64().unwrap_or(0) >= 1);
+        // The execution tree names commands on one line: an experiment's spec written on
+        // several lines has its statements joined with "; ", is cut to 72 characters, and
+        // keeps its full text, newlines included, as the hover title.
+        let spec = r#"(() => { const c = {id: "c9", start: {argv: ["experiment", "--deadline", "5", "probe walk\n  if n > 3\n  capture it->key, n;\n  bt 4\n\nstop after 50 hits"]}};
+          const d = document.createElement("div"); d.innerHTML = treeCmd(c);
+          return JSON.stringify({text: d.textContent, title: d.firstElementChild ? d.firstElementChild.title : ""}); })()"#;
+        let one = Json::parse(b.eval(spec).as_str().unwrap()).unwrap();
+        let text = one.str_of("text").unwrap();
+        assert!(!text.contains('\n') && text.chars().count() == 72 && text.ends_with('…'), "{text:?}");
+        assert_eq!(text, "experiment --deadline 5 'probe walk; if n > 3; capture it->key, n; bt 4…");
+        let title = one.str_of("title").unwrap();
+        assert!(title.contains("capture it->key, n;\n  bt 4") && title.ends_with("stop after 50 hits'"), "{title:?}");
+        let short = b.eval(r#"treeCmd({id: "c8", start: {argv: ["bt", "--thread", "t2"]}})"#);
+        assert_eq!(short.as_str(), Some("bt --thread t2"), "a short command is plain text");
         b.eval("document.querySelector('[data-tab=activity]').click()");
     }
+    assert!(b.exceptions.is_empty(), "JavaScript exceptions: {:?}", b.exceptions);
+}
+
+/// A session the debugger modified and that stopped at watchpoints (the recording
+/// `tests/fixtures/watch-modified.events.jsonl`: `ldb watch balance`, two changes, `ldb set
+/// balance = 1000`, `ldb call audit(500)`, a third change): the rail and the session head
+/// carry a MODIFIED pill with the counts and, on hover, the commands; the stop line and the
+/// execution tree show each watchpoint stop's old → new value and the writing instruction;
+/// the breakpoints tab lists the watchpoint after the breakpoint.
+#[test]
+fn page_marks_modified_sessions_and_shows_watchpoints() {
+    if std::env::var_os("LDB_VIZ_BROWSER").is_none() {
+        eprintln!("skipped: set LDB_VIZ_BROWSER=1 to run the page in headless Chromium");
+        return;
+    }
+    let chrome = std::env::var("LDB_VIZ_CHROMIUM").unwrap_or_else(|_| "/usr/sbin/chromium-browser".into());
+    let fx = fixture_path("watch-modified.events.jsonl");
+    let base = temp_base("browser-watch");
+    let h = TestHub::start(&base, vec![fx.clone()], ldb_viz::server::Limits::default());
+    let mut b = Cdp::launch(&chrome, &base.join("chrome-profile"));
+    let t = b.call("Target.createTarget", Json::obj().with("url", "about:blank"));
+    let target = t.str_of("targetId").unwrap().to_string();
+    let a = b.call("Target.attachToTarget", Json::obj().with("targetId", target.as_str()).with("flatten", true));
+    b.session = a.str_of("sessionId").map(str::to_string);
+    b.call("Runtime.enable", Json::obj());
+    b.call("Page.enable", Json::obj());
+    let url = format!("http://127.0.0.1:{}/?{}&fixture=watch-modified&speed=max", h.port(), h.tok());
+    b.call("Page.navigate", Json::obj().with("url", url.as_str()));
+    assert!(b.wait_for("!!document.getElementById('replay-state') && document.getElementById('replay-state').textContent === 'replay finished'", Duration::from_secs(30)));
+    assert!(b.wait_for("(document.querySelector('#stopline .ev') || {}).textContent === 'e4'", Duration::from_secs(5)), "the last stop");
+    let get = |b: &mut Cdp, js: &str| -> String { b.eval(js).as_str().unwrap_or("").to_string() };
+    // MODIFIED, in the rail and the head, with the commands on hover.
+    assert_eq!(get(&mut b, "(document.querySelector('#rail .pill.mod') || {}).textContent || ''"), "MODIFIED");
+    assert_eq!(get(&mut b, "(document.querySelector('#shead .pill.mod') || {}).textContent || ''"), "MODIFIED · 1 set, 1 call");
+    assert!(get(&mut b, "(document.querySelector('#rail .pill.mod') || {}).title || ''").contains("ldb call 'audit(500)'"));
+    let title = get(&mut b, "(document.querySelector('#shead .pill.mod') || {}).title || ''");
+    assert!(title.contains("modified by the debugger") && title.contains("\nldb set 'balance = 1000'\nldb call 'audit(500)'"), "{title:?}");
+    // The stop line: the change and the instruction that made it.
+    let line = get(&mut b, "document.getElementById('stopline').textContent");
+    assert!(line.contains("watchpoint w1") && line.contains("balance 1000 → 988") && line.contains("written by 0x401155 mov DWORD PTR [rip+0x1eb1],eax # 0x40300c <balance> (ledger.c:9)"), "{line:?}");
+    assert!(!line.contains("changed 1000 -> 988"), "the change is shown once: {line:?}");
+    // The execution tree: every watchpoint stop with its change.
+    b.eval("document.querySelector('[data-tab=tree]').click()");
+    assert!(b.wait_for("document.querySelectorAll('.tree .stopn').length >= 4", Duration::from_secs(5)));
+    let tree = get(&mut b, "document.querySelector('#tabbody .tree').textContent");
+    for (ev, change) in [("e2", "balance 100 → 90"), ("e3", "balance 90 → 79"), ("e4", "balance 1000 → 988")] {
+        let l = tree.lines().find(|l| l.contains(&format!("{ev} watchpoint w1"))).unwrap_or_else(|| panic!("no {ev} in the tree:\n{tree}"));
+        assert!(l.contains(change) && l.contains("written by 0x401155"), "{ev}: {l:?}");
+    }
+    // The breakpoints tab: b1, then w1.
+    b.eval("document.querySelector('[data-tab=bps]').click()");
+    assert!(b.wait_for("document.querySelectorAll('#tabbody .bpt').length === 2", Duration::from_secs(5)));
+    let rows: Vec<String> = Json::parse(&get(&mut b, "JSON.stringify([...document.querySelectorAll('#tabbody .bpt')].map(r => r.textContent))")).unwrap().as_arr().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+    assert!(rows[0].starts_with("b1main"), "{rows:?}");
+    assert!(rows[1].starts_with("w1watch balance0x40300cwrite · 4 bytes · 1 debug register · kept across runs") && rows[1].ends_with("hits 3"), "{rows:?}");
+    assert_eq!(get(&mut b, "document.querySelector('[data-tab=bps] .cnt').textContent"), "2");
+    let shots = shots_dir();
+    std::fs::create_dir_all(&shots).unwrap();
+    let shot = b.call("Page.captureScreenshot", Json::obj().with("format", "png").with("captureBeyondViewport", true));
+    std::fs::write(shots.join("watch-modified.png"), b64decode(shot.str_of("data").unwrap())).unwrap();
     assert!(b.exceptions.is_empty(), "JavaScript exceptions: {:?}", b.exceptions);
 }

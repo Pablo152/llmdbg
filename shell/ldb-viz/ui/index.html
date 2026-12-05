@@ -72,6 +72,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .pill.running { color: var(--str); }
 .pill.fault { color: var(--bad); }
 .pill.ill, .pill.closed { color: var(--faint); }
+.pill.mod { color: var(--bad); background: var(--bad-bg); font-weight: 600; letter-spacing: 0.04em; cursor: help; }
+.stopline .watch { color: var(--ink); }
+.stopline .watch b { color: var(--accent); font-weight: 600; }
 .railnone { padding: 10px 12px; color: var(--muted); }
 .railfoot { margin-top: auto; padding: 10px 12px; color: var(--faint); border-top: 1px solid var(--rule); font-size: 11px; }
 .mainv { display: flex; flex-direction: column; min-width: 0; }
@@ -377,20 +380,63 @@ function stopTitle(st) {
   switch (d.reason) {
     case "signal": return x.signal || "signal";
     case "breakpoint": return "breakpoint" + (x.breakpoints && x.breakpoints.length ? " " + x.breakpoints.map((b) => b.id).join(",") : "");
+    case "watchpoint": return "watchpoint" + (x.watch ? " " + x.watch : "");
+    case "watchpoint-scope": return "watchpoint" + (x.watch ? " " + x.watch : "") + " out of scope";
     case "exited": return "exited" + (x.code !== undefined ? " " + x.code : "");
     case "killed": return "killed" + (x.signal ? " " + x.signal : "");
     default: return d.reason || "stop";
   }
+}
+/* A watchpoint stop of `ldb watch` (stop detail, docs/viz-protocol.md): what changed,
+   old → new (or the value read), and the instruction that accessed it. null otherwise. */
+function watchInfo(st) {
+  const d = (st && st.data) || {}, x = d.detail || {};
+  if (d.reason === "watchpoint-scope") return { value: `${x.expr || x.watch || "watched object"}: ${x.function || "its frame"} returned, watchpoint deleted`, by: "" };
+  if (d.reason !== "watchpoint" || !x.watch) return null;
+  const what = x.what || "changed";
+  const value = what === "changed" && x.old != null ? `${x.expr} ${x.old} → ${x.new}` : `${x.expr} ${what} (value ${x.new})`;
+  const insn = x.insn ? x.insn.replace(/^<[^>]*> /, "") : "";
+  const by = insn || x.insn_addr ? `${what === "changed" ? "written" : what === "read" ? "read" : "accessed"} by ${x.insn_addr || ""}${insn ? " " + insn : ""}${x.insn_line ? " (" + x.insn_line + ")" : ""}` : "";
+  return { value, by };
+}
+/* The MODIFIED marker of a session whose process `ldb set` or `ldb call` changed
+   (state.modified): its count of sets and calls (in the head; the rail is narrow), and the
+   commands on hover. */
+function modifiedPill(S, compact) {
+  const m = S.state && S.state.modified;
+  if (!m) return "";
+  const n = (k, w) => (m[k] ? `${m[k]} ${w}${m[k] === 1 ? "" : "s"}` : "");
+  const counts = [n("set", "set"), n("call", "call")].filter((x) => x).join(", ");
+  const run = S.state.run != null ? S.state.run : S.current_run;
+  const cmds = S.commands.filter((c) => c.start && c.start.argv && (c.start.argv[0] === "set" || c.start.argv[0] === "call") && (run == null || c.run == null || c.run === run) && (!c.end || c.end.exit === 0));
+  const list = cmds.map((c) => argvText(c, true)).join("\n");
+  const title = `The program was modified by the debugger (${counts}); its later behaviour and output are not the unmodified program's.` + (list ? "\n" + list : "");
+  return `<span class="pill mod" title="${esc(title)}">MODIFIED${counts && !compact ? " · " + esc(counts) : ""}</span>`;
 }
 function stopBad(st) { const r = st && st.data && st.data.reason; return r === "signal" || r === "killed"; }
 function stopRest(st) {
   const t = (st.data && st.data.text) || "";
   return t.startsWith(st.event + " ") ? t.slice(st.event.length + 1) : t;
 }
-function argvText(c) {
+function argvText(c, oneLine) {
   const a = c.start && c.start.argv;
   if (!a) return "ldb (command " + c.id + ")";
-  return "ldb " + a.map((x) => (/^[A-Za-z0-9_./:@%+=,-]+$/.test(x) ? x : "'" + x.replace(/'/g, "'\\''") + "'")).join(" ");
+  return "ldb " + a.map((x) => (oneLine ? specLine(x) : x)).map((x) => (/^[A-Za-z0-9_./:@%+=,-]+$/.test(x) ? x : "'" + x.replace(/'/g, "'\\''") + "'")).join(" ");
+}
+/* An argument written on several lines (an experiment's spec: one statement per line) on
+   one line, its statements joined with "; ". */
+function specLine(x) {
+  if (!/\n/.test(x)) return x;
+  return x.split("\n").map((l) => l.trim().replace(/;+$/, "").trim()).filter((l) => l).join("; ");
+}
+/* A command for the execution tree: on one line, cut to TREE_CMD characters; the full
+   text (as typed, newlines included) is the hover title. */
+const TREE_CMD = 72;
+function treeCmd(c) {
+  const short = argvText(c, true).replace(/^ldb /, "").replace(/^note .*/, "note");
+  const full = argvText(c).replace(/^ldb /, "");
+  const cut = short.length > TREE_CMD ? short.slice(0, TREE_CMD - 1) + "…" : short;
+  return cut === full ? esc(cut) : `<span title="${esc(full)}">${esc(cut)}</span>`;
 }
 function isNote(c) { return c.start && c.start.argv && c.start.argv[0] === "note"; }
 function fmtSecs(s) { return s == null ? "" : s < 10 ? s.toFixed(1) + " s" : Math.round(s) + " s"; }
@@ -519,7 +565,7 @@ function renderRail() {
   setHTML($("rail"), list.map((S) => {
     const life = names[S.name] > 1 ? ` <span class="fnt">· ${esc(S.daemon.split("-")[0])}</span>` : "";
     const extra = `${S.commands_total || 0} commands · ${S.notes_total || 0} notes${S.status === "closed" ? " · " + (S.source === "history" ? "from events.jsonl" : "daemon gone") : ""}`;
-    return `<button class="sess${S.status === "closed" ? " closed" : ""}" data-sid="${esc(S.id)}" aria-current="${S.id === U.sid}"><span class="n"><span class="nm">${esc(S.name)}${life}</span>${pillFor(S)}</span><span class="w">${esc(whereFor(S))}</span><span class="w fnt">${extra}</span></button>`;
+    return `<button class="sess${S.status === "closed" ? " closed" : ""}" data-sid="${esc(S.id)}" aria-current="${S.id === U.sid}"><span class="n"><span class="nm">${esc(S.name)}${life}</span>${pillFor(S)}${modifiedPill(S, true)}</span><span class="w">${esc(whereFor(S))}</span><span class="w fnt">${extra}</span></button>`;
   }).join(""));
 }
 
@@ -552,7 +598,7 @@ function renderHead(S) {
   if (hello.build_id) bits.push(`<span class="k">build ${esc(hello.build_id.slice(0, 12))}</span>`);
   if (runN) bits.push(`<span class="k">run ${runN}${pid ? " · pid " + pid : ""}</span>`);
   bits.push(`<span class="k">daemon ${esc(S.daemon)} · ${S.status === "closed" ? (S.source === "history" ? "closed (history from events.jsonl)" : "closed") : S.source === "replay" ? "replay" : "live"}</span>`);
-  setHTML($("shead"), `<span class="bin">${esc(prog)}</span>` + bits.join(""));
+  setHTML($("shead"), `<span class="bin">${esc(prog)}</span>` + bits.join("") + modifiedPill(S));
 
   const running = st.state === "running" || st.state === "busy";
   if (U.live && running) {
@@ -561,7 +607,13 @@ function renderHead(S) {
     const hb = h ? ` · ${fmtSecs(h.elapsed)} elapsed${h.cpu != null ? " · CPU " + fmtSecs(h.cpu) : ""}${h.remaining != null ? " · deadline in " + fmtSecs(h.remaining) : ""}` : "";
     setHTML($("stopline"), `<span class="pill running">${st.state}</span><span class="mut">${esc(cmd)}${hb}${stop ? " · last stop " + esc(stop.event) : " · no stop yet in this run"}</span>`);
   } else if (stop) {
-    setHTML($("stopline"), `<span class="ev">${esc(stop.event)}</span><span class="why ${stopBad(stop) ? "bad" : ""}">${esc(stopTitle(stop))}</span><span class="mut">${esc(stopRest(stop))}</span>`);
+    const w = watchInfo(stop);
+    const watch = w ? `<span class="watch"><b>${esc(w.value)}</b>${w.by ? ` <span class="mut">${esc(w.by)}</span>` : ""}</span>` : "";
+    // A watchpoint stop's text ends with what changed, which `watch` shows apart.
+    let rest = stopRest(stop);
+    const expr = w && stop.data.detail && stop.data.detail.expr;
+    if (expr && rest.indexOf(": " + expr + " ") > 0) rest = rest.slice(0, rest.indexOf(": " + expr + " "));
+    setHTML($("stopline"), `<span class="ev">${esc(stop.event)}</span><span class="why ${stopBad(stop) ? "bad" : ""}">${esc(stopTitle(stop))}</span><span class="mut">${esc(rest)}</span>${watch}`);
   } else {
     setHTML($("stopline"), `<span class="mut">${esc(st.state === "loaded" ? "not started: no stop yet" : st.state === "none" ? "no program loaded" : "no stop yet")}</span>`);
   }
@@ -794,7 +846,7 @@ function renderVars(snap, t, f, frs) {
 /* ---------- the dock ---------- */
 const TABS = [["activity","Agent activity"],["tree","Execution tree"],["paths","Explored paths"],["bps","Breakpoints"],["out","Program output"]];
 function renderDock(S) {
-  const counts = { activity: S.commands_total || S.commands.length, bps: S.breakpoints && S.breakpoints.breakpoints ? S.breakpoints.breakpoints.length : 0, out: S.output.reduce((a, o) => a + ((o.data && o.data.lines) || []).length, 0) };
+  const counts = { activity: S.commands_total || S.commands.length, bps: S.breakpoints ? ((S.breakpoints.breakpoints || []).length + (S.breakpoints.watchpoints || []).length) : 0, out: S.output.reduce((a, o) => a + ((o.data && o.data.lines) || []).length, 0) };
   setHTML($("tabs"), TABS.map(([k, l]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${k === U.tab}">${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</button>`).join(""));
   const tb = $("tabbody");
   const atBottom = tb.scrollHeight - tb.scrollTop - tb.clientHeight < 30;
@@ -802,7 +854,7 @@ function renderDock(S) {
   let html;
   if (U.tab === "activity") html = activityHtml(S);
   else if (U.tab === "tree") html = treeHtml(S);
-  else if (U.tab === "paths") html = S.paths.length ? `<div class="mini">every stop's backtrace (all unwound threads, frames below main left out) and every experiment's probe call paths, merged from the outermost frame inwards; ×N counts stop backtraces through that frame, "N hits" probe hits, ◆ marks where a probe's path ends</div><div class="tree">${pathsHtml(S.paths, "", true)}</div>` + (S.stops.some((s) => !s.snapshot) ? `<div class="regnote">${S.stops.filter((s) => !s.snapshot).length} stops without a snapshot are not included.</div>` : "") : `<div class="mut">no stops with a snapshot or probe hits yet</div>`;
+  else if (U.tab === "paths") html = S.paths.length ? `<div class="mini">every stop's backtrace (all unwound threads) and every experiment's probe call paths, frames below main left out in both, merged from the outermost frame inwards; ×N counts stop backtraces through that frame, "N hits" probe hits, ◆ marks where a probe's path ends</div><div class="tree">${pathsHtml(S.paths, "", true)}</div>` + (S.stops.some((s) => !s.snapshot) ? `<div class="regnote">${S.stops.filter((s) => !s.snapshot).length} stops without a snapshot are not included.</div>` : "") : `<div class="mut">no stops with a snapshot or probe hits yet</div>`;
   else if (U.tab === "bps") html = bpsHtml(S);
   else html = outputHtml(S);
   const changed = setHTML(tb, html);
@@ -841,7 +893,7 @@ function activityHtml(S) {
 }
 
 function treeHtml(S) {
-  const name = (c) => esc(argvText(c).replace(/^ldb /, "").replace(/^note .*/, "note"));
+  const name = treeCmd;
   const byId = new Map(S.commands.map((c) => [c.id, c]));
   const lines = [`<span class="node">session ${esc(S.name)}</span>`];
   const pre0 = S.commands.filter((c) => !c.run && !c.at && !(c.stops || []).length);
@@ -866,7 +918,9 @@ function treeHtml(S) {
       const cmds = S.commands.filter((c) => c.at === s.event && c.id !== s.cmd);
       const now = s.event === latest ? " ◂ now" : "";
       const d = s.data || {};
-      lines.push(`${pre}${lastStop ? "└─" : "├─"} <span class="cmds">${via ? name(via) + " →" : ""}</span> <span class="stopn${s.event === U.stop ? " sel" : ""}" data-stop="${esc(s.event)}" role="button" tabindex="0">${esc(s.event)} ${esc(stopTitle(s))}</span> <span class="cmds">${esc(d.where || "")}${now}${s.snapshot ? "" : " (no snapshot)"}</span>`);
+      const w = watchInfo(s);
+      const watch = w ? ` <span class="node">${esc(w.value)}</span>${w.by ? ` <span class="cmds">${esc(w.by)}</span>` : ""}` : "";
+      lines.push(`${pre}${lastStop ? "└─" : "├─"} <span class="cmds">${via ? name(via) + " →" : ""}</span> <span class="stopn${s.event === U.stop ? " sel" : ""}" data-stop="${esc(s.event)}" role="button" tabindex="0">${esc(s.event)} ${esc(stopTitle(s))}</span> <span class="cmds">${esc(d.where || "")}${now}${s.snapshot ? "" : " (no snapshot)"}</span>${watch}`);
       const pre2 = pre + (lastStop ? "   " : "│  ");
       if (cmds.length) lines.push(`${pre2}<span class="cmds">${cmds.map(name).join(" · ")}</span>`);
     });
@@ -896,7 +950,7 @@ function pathsHtml(nodes, pre, top) {
     const solo = top && nodes.length === 1;
     const stops = n.stops.length ? " " + n.stops.map((x) => `<span class="stopm" data-stop="${esc(x.split(" ")[0])}" role="button" tabindex="0">● ${esc(x)}</span>`).join(" ") : "";
     const probes = (n.probes || []).length ? " " + n.probes.map((x) => `<span class="probem">◆ ${esc(x)}</span>`).join(" ") : "";
-    const counts = (n0.n ? `<span class="cmds">×${n0.n}</span>` : "") + (n0.hits ? ` <span class="cmds">${n0.hits} hits</span>` : "");
+    const counts = (n0.n ? `<span class="cmds">×${n0.n}</span>` : "") + (n0.hits ? ` <span class="cmds">${n0.hits === 1 ? "1 hit" : n0.hits + " hits"}</span>` : "");
     const head = `${pre}${solo ? "" : last ? "└─ " : "├─ "}<span class="node">${esc(label)}</span> ${counts}${stops}${probes}`;
     const kids = n.kids.length ? "\n" + pathsHtml(n.kids, pre + (solo ? "" : last ? "   " : "│  "), false) : "";
     return head + kids;
@@ -904,12 +958,15 @@ function pathsHtml(nodes, pre, top) {
 }
 
 function bpsHtml(S) {
-  const b = S.breakpoints && S.breakpoints.breakpoints;
-  if (!b || !b.length) return `<div class="mut">no breakpoints</div>`;
+  const b = (S.breakpoints && S.breakpoints.breakpoints) || [];
+  const w = (S.breakpoints && S.breakpoints.watchpoints) || [];
+  if (!b.length && !w.length) return `<div class="mut">no breakpoints or watchpoints</div>`;
+  const scope = { fixed: "kept across runs", process: "this process", frame: "until its frame returns" };
+  const watches = w.map((x) => `<div class="bpt watchpt"><span class="c-bad">${esc(x.id)}</span><span>watch ${esc(x.expr)}${x.temporary ? " (temporary)" : ""}</span><span class="ad">${esc(x.addr || "")}</span><span class="fnt">${esc(x.access || "write")} · ${x.size} bytes${x.slots ? " · " + x.slots.length + " debug register" + (x.slots.length === 1 ? "" : "s") : ""} · ${esc(scope[x.scope] || x.scope || "")}${x.armed === false ? " · not armed" : ""}</span><span class="mut">hits ${x.hits}</span></div>`).join("");
   return b.map((x) => {
     const locs = x.locations && x.locations.length ? x.locations : [{ addr: null, where: x.pending ? "pending: no location yet" : "", inserted: false }];
     return locs.map((l, i) => `<div class="bpt"><span class="c-bad">${i ? "" : esc(x.id)}</span><span>${i ? "" : esc(x.spec) + (x.temporary ? " (temporary)" : "")}</span><span class="ad">${esc(l.addr || (x.pending ? "pending" : ""))}</span><span class="fnt">${esc(l.where || "")}${l.inlined ? " · inlined copy" : ""}${l.addr && !l.inserted ? " · not inserted" : ""}${x.error && !i ? " · " + esc(x.error) : ""}</span><span class="mut">${i ? "" : "hits " + x.hits}</span></div>`).join("");
-  }).join("");
+  }).join("") + watches;
 }
 
 function outputHtml(S) {

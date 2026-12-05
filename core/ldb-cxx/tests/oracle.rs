@@ -985,66 +985,105 @@ fn against_gdb() {
     let mut programs = 0;
     let mut handles = 0;
     let mut unexplained = Vec::new();
+    // The 8 builds are independent (each its own executable and gdb): all at once, the
+    // results merged in the order of the loops.
+    enum Outcome {
+        NoCompiler,
+        /// gdb cannot run the program, or its printers do not load: the test is skipped.
+        Skip(&'static str),
+        Done {
+            totals: BTreeMap<Class, usize>,
+            leaves: usize,
+            vars: usize,
+            handles: usize,
+            unexplained: Vec<String>,
+        },
+    }
+    let mut jobs = Vec::new();
     for cc in ["g++", "clang++"] {
         for opt in ["-O0", "-O2"] {
             for dwarf in [4, 5] {
-                let exe = tmp().join(format!("containers-{cc}{opt}-dwarf{dwarf}"));
-                if !compile(cc, &data("containers.cc"), opt, dwarf, &exe) {
-                    eprintln!("skipping {cc}: no compiler");
-                    continue;
+                jobs.push((cc, opt, dwarf));
+            }
+        }
+    }
+    let one = |&(cc, opt, dwarf): &(&str, &str, u32)| -> Outcome {
+        let exe = tmp().join(format!("containers-{cc}{opt}-dwarf{dwarf}"));
+        if !compile(cc, &data("containers.cc"), opt, dwarf, &exe) {
+            return Outcome::NoCompiler;
+        }
+        let prog = Prog::load(&exe);
+        let dw = Dw::new(&prog);
+        let units: Vec<Unit<'_>> = (0..dw.units.len()).map(|u| dw.unit(u)).collect();
+        let (globals, locals) = dw.variables("locals");
+        let mut all: Vec<Var> = globals
+            .into_iter()
+            .filter(|v| v.name.starts_with("g_"))
+            .collect();
+        all.extend(locals.into_iter().filter(|v| v.name.starts_with("l_")));
+        let names: Vec<String> = all.iter().map(|v| v.name.clone()).collect();
+        let Some(dump) = run_gdb(&exe, &names) else {
+            return Outcome::Skip("skipping: gdb cannot run a process here");
+        };
+        if !dump.printers {
+            return Outcome::Skip("skipping: gdb's libstdc++ pretty printers do not load");
+        }
+        let (mut totals, mut leaves, mut vars, mut handles, mut unexplained) = (BTreeMap::new(), 0, 0, 0, Vec::new());
+        let tag = format!("{cc} {opt} dwarf{dwarf}");
+        for v in &all {
+            let Some(g) = dump.vars.iter().find(|g| g.name == v.name) else {
+                continue;
+            };
+            let (Some(addr), Some(text)) = (g.addr, &g.text) else {
+                *totals.entry(Class::Skipped).or_default() += 1;
+                continue;
+            };
+            vars += 1;
+            let o = ours(&dw, &units, v, addr, &dump.regions, oracle_config());
+            if show {
+                eprintln!("{tag} {}\n    gdb:  {text}\n    ours: {o}", v.name);
+            }
+            let mut c = Cmp {
+                diffs: Vec::new(),
+                leaves: 0,
+            };
+            c.cmp(&v.name, &parse(text), &parse(&o));
+            leaves += c.leaves;
+            for (class, path, gv, ov) in &c.diffs {
+                *totals.entry(*class).or_default() += 1;
+                if *class == Class::Mismatch {
+                    unexplained.push(format!(
+                        "{tag} {path}\n    gdb:  {text}\n    ours: {o}\n    ({gv} vs {ov})"
+                    ));
                 }
-                let prog = Prog::load(&exe);
-                let dw = Dw::new(&prog);
-                let units: Vec<Unit<'_>> = (0..dw.units.len()).map(|u| dw.unit(u)).collect();
-                let (globals, locals) = dw.variables("locals");
-                let mut all: Vec<Var> = globals
-                    .into_iter()
-                    .filter(|v| v.name.starts_with("g_"))
-                    .collect();
-                all.extend(locals.into_iter().filter(|v| v.name.starts_with("l_")));
-                let names: Vec<String> = all.iter().map(|v| v.name.clone()).collect();
-                let Some(dump) = run_gdb(&exe, &names) else {
-                    eprintln!("skipping: gdb cannot run a process here");
-                    return;
-                };
-                if !dump.printers {
-                    eprintln!("skipping: gdb's libstdc++ pretty printers do not load");
-                    return;
-                }
+            }
+            match check_resume(&dw, &units, v, addr, &dump.regions, &o) {
+                Ok(n) => handles += n,
+                Err(e) => unexplained.push(format!("{tag} {}: {e}", v.name)),
+            }
+        }
+        Outcome::Done { totals, leaves, vars, handles, unexplained }
+    };
+    let outcomes: Vec<((&str, &str, u32), Outcome)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = jobs.iter().map(|j| (*j, sc.spawn(move || one(j)))).collect();
+        hs.into_iter().map(|(j, h)| (j, h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
+    });
+    for ((cc, _, _), o) in outcomes {
+        match o {
+            Outcome::NoCompiler => eprintln!("skipping {cc}: no compiler"),
+            Outcome::Skip(why) => {
+                eprintln!("{why}");
+                return;
+            }
+            Outcome::Done { totals: t, leaves: l, vars: v, handles: h, unexplained: u } => {
                 programs += 1;
-                let tag = format!("{cc} {opt} dwarf{dwarf}");
-                for v in &all {
-                    let Some(g) = dump.vars.iter().find(|g| g.name == v.name) else {
-                        continue;
-                    };
-                    let (Some(addr), Some(text)) = (g.addr, &g.text) else {
-                        *totals.entry(Class::Skipped).or_default() += 1;
-                        continue;
-                    };
-                    vars += 1;
-                    let o = ours(&dw, &units, v, addr, &dump.regions, oracle_config());
-                    if show {
-                        eprintln!("{tag} {}\n    gdb:  {text}\n    ours: {o}", v.name);
-                    }
-                    let mut c = Cmp {
-                        diffs: Vec::new(),
-                        leaves: 0,
-                    };
-                    c.cmp(&v.name, &parse(text), &parse(&o));
-                    leaves += c.leaves;
-                    for (class, path, gv, ov) in &c.diffs {
-                        *totals.entry(*class).or_default() += 1;
-                        if *class == Class::Mismatch {
-                            unexplained.push(format!(
-                                "{tag} {path}\n    gdb:  {text}\n    ours: {o}\n    ({gv} vs {ov})"
-                            ));
-                        }
-                    }
-                    match check_resume(&dw, &units, v, addr, &dump.regions, &o) {
-                        Ok(n) => handles += n,
-                        Err(e) => unexplained.push(format!("{tag} {}: {e}", v.name)),
-                    }
+                for (c, n) in t {
+                    *totals.entry(c).or_default() += n;
                 }
+                leaves += l;
+                vars += v;
+                handles += h;
+                unexplained.extend(u);
             }
         }
     }

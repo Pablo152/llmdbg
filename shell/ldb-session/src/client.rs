@@ -31,14 +31,19 @@ fn daemon_path() -> PathBuf {
     PathBuf::from("ldbd")
 }
 
-/// Prints a protocol-level failure in the requested format; returns exit code 2.
-fn fail(fmt: Format, session: &str, f: Failure) -> i32 {
+/// A protocol-level failure rendered in the requested format (exit code 2).
+pub fn fail_text(fmt: Format, session: &str, f: Failure) -> String {
     let st = Status {
         text: format!("[no daemon for session {session}]"),
         json: Json::obj().with("state", "no-daemon").with("session", session),
     };
     let mut h = out::Handles::default();
-    print!("{}", out::render(&Err(f), &st, fmt, out::DEFAULT_BUDGET, &mut h));
+    out::render(&Err(f), &st, fmt, out::DEFAULT_BUDGET, &mut h)
+}
+
+/// Prints a protocol-level failure in the requested format; returns exit code 2.
+fn fail(fmt: Format, session: &str, f: Failure) -> i32 {
+    print!("{}", fail_text(fmt, session, f));
     let _ = std::io::stdout().flush();
     EXIT_PROTOCOL
 }
@@ -128,7 +133,7 @@ fn offline(p: &SessionPaths, req: &Request) -> Option<(i32, String)> {
         json: Json::obj().with("state", "no-daemon").with("session", p.name.as_str()),
     };
     let r: out::CmdResult = match spec.name {
-        "help" => crate::commands::cmd_help(&cmdline::parse(spec, &req.argv[1..]).ok()?),
+        "help" => cmdline::parse(spec, &req.argv[1..]).and_then(|a| crate::commands::cmd_help(&a)),
         "journal" => {
             let a = cmdline::parse(spec, &req.argv[1..]).ok()?;
             let path = if a.has("prev") { p.journal_prev.clone() } else { p.journal.clone() };
@@ -178,40 +183,51 @@ pub fn main(args: Vec<String>) -> i32 {
     if cmdline::find(cmd).is_some_and(|s| s.name == "viz") {
         return crate::viz::main(&req);
     }
+    if cmdline::find(cmd).is_some_and(|s| s.name == "batch") {
+        return crate::batch::main(&paths, &session, fmt, g.budget, &req);
+    }
+    let (code, body) = send(&paths, &session, &req);
+    print!("{body}");
+    let _ = std::io::stdout().flush();
+    code
+}
+
+/// Sends one request to the session's daemon (starting it if the command may) and returns
+/// the exit code and the text to print.
+pub fn send(paths: &SessionPaths, session: &str, req: &Request) -> (i32, String) {
+    let fmt = req.format;
+    let cmd = req.argv.first().map(|s| s.as_str()).unwrap_or("help");
     let may_start = !matches!(cmdline::find(cmd).map(|s| s.name), Some("help") | Some("journal") | Some("status") | Some("close") | Some("wait") | Some("interrupt"));
     // A daemon that just died can still accept a connection while its threads are torn
     // down; nothing was executed before the acknowledgement, so connecting again is safe.
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let (stream, notes) = match connect(&paths, may_start) {
+        let (stream, notes) = match connect(paths, may_start) {
             Ok(Some(x)) => x,
             Ok(None) => {
-                if let Some((code, body)) = offline(&paths, &req) {
-                    print!("{body}");
-                    return code;
+                if let Some((code, body)) = offline(paths, req) {
+                    return (code, body);
                 }
-                return fail(fmt, &session, Failure::new("no-daemon", format!("session {session} is not running")).fix("ldb status, or start one with ldb open <binary>"));
+                return (EXIT_PROTOCOL, fail_text(fmt, session, Failure::new("no-daemon", format!("session {session} is not running")).fix("ldb status, or start one with ldb open <binary>")));
             }
-            Err(e) => return fail(fmt, &session, Failure::new("daemon", e).fix(format!("check {}", paths.log.display()))),
+            Err(e) => return (EXIT_PROTOCOL, fail_text(fmt, session, Failure::new("daemon", e).fix(format!("check {}", paths.log.display())))),
         };
-        for n in &notes {
-            if fmt == Format::Text {
-                println!("{n}");
+        let mut pre = String::new();
+        if fmt == Format::Text {
+            for n in &notes {
+                pre.push_str(n);
+                pre.push('\n');
             }
         }
-        match exchange(stream, &req) {
-            Ok((code, body)) => {
-                print!("{body}");
-                let _ = std::io::stdout().flush();
-                return code;
-            }
+        match exchange(stream, req) {
+            Ok((code, body)) => return (code, pre + &body),
             Err(Exchange::BeforeAck(_)) if attempt < 4 => {
                 std::thread::sleep(Duration::from_millis(100 * attempt));
                 continue;
             }
             Err(Exchange::BeforeAck(e)) | Err(Exchange::AfterAck(e)) => {
-                return fail(fmt, &session, Failure::new("protocol", e).fix(format!("ldb status (the daemon log is {})", paths.log.display())))
+                return (EXIT_PROTOCOL, fail_text(fmt, session, Failure::new("protocol", e).fix(format!("ldb status (the daemon log is {})", paths.log.display()))));
             }
         }
     }

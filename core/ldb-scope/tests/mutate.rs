@@ -215,30 +215,50 @@ fn mutated_sections_do_not_panic_or_hang() {
             .filter_map(|s| clean.map.get(*s).copied())
             .filter(|(_, n)| *n > 0)
             .collect();
-        for round in 0..400 {
-            let mut data = orig.clone();
-            let (off, size) = spans[rng.below(spans.len() as u64) as usize];
-            let flips = 1 + rng.below(8);
-            for _ in 0..flips {
-                let at = off + rng.below(size as u64) as usize;
-                data[at] = match rng.below(4) {
-                    0 => rng.next() as u8,
-                    1 => data[at] ^ (1 << rng.below(8)),
-                    2 => 0xff,
-                    _ => 0,
-                };
-            }
-            let bin = Bin::from_bytes(data).unwrap();
-            let t = Instant::now();
-            let _ = exercise(&bin);
-            let dt = t.elapsed();
-            slowest = slowest.max(dt);
-            assert!(
-                dt < Duration::from_secs(20),
-                "{name} mutant {round}: {dt:?}"
-            );
-            mutants += 1;
-        }
+        // The 400 mutants are made one by one from the seed (the same ones as in a
+        // sequential loop), then exercised on 16 threads.
+        let batch: Vec<(usize, Vec<u8>)> = (0..400)
+            .map(|round| {
+                let mut data = orig.clone();
+                let (off, size) = spans[rng.below(spans.len() as u64) as usize];
+                let flips = 1 + rng.below(8);
+                for _ in 0..flips {
+                    let at = off + rng.below(size as u64) as usize;
+                    data[at] = match rng.below(4) {
+                        0 => rng.next() as u8,
+                        1 => data[at] ^ (1 << rng.below(8)),
+                        2 => 0xff,
+                        _ => 0,
+                    };
+                }
+                (round, data)
+            })
+            .collect();
+        let slow: Vec<Duration> = std::thread::scope(|s| {
+            let hs: Vec<_> = batch
+                .chunks(batch.len().div_ceil(16))
+                .map(|c| {
+                    s.spawn(move || {
+                        let mut slow = Duration::ZERO;
+                        for (round, data) in c {
+                            let bin = Bin::from_bytes(data.clone()).unwrap();
+                            let t = Instant::now();
+                            let _ = exercise(&bin);
+                            let dt = t.elapsed();
+                            slow = slow.max(dt);
+                            assert!(
+                                dt < Duration::from_secs(20),
+                                "{name} mutant {round}: {dt:?}"
+                            );
+                        }
+                        slow
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        });
+        slowest = slow.into_iter().fold(slowest, Duration::max);
+        mutants += batch.len();
     }
     eprintln!("{built} binaries, {mutants} mutants, slowest {slowest:?}");
 }

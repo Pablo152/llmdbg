@@ -62,6 +62,9 @@ pub struct Doc {
     pub notes: Vec<String>,
     /// When the budget cuts, keep the last items instead of the first (the journal).
     pub keep_tail: bool,
+    /// Never cut, whatever the budget: a part of the manual (`ldb help`), small by
+    /// construction (tests bound each one).
+    pub whole: bool,
 }
 
 impl Doc {
@@ -74,6 +77,7 @@ impl Doc {
             items: Vec::new(),
             notes: Vec::new(),
             keep_tail: false,
+            whole: false,
         }
     }
 
@@ -198,7 +202,10 @@ pub enum Format {
 /// Renders a result with its status line under `budget` tokens. Items that do not fit
 /// are stored in `handles`. This is the only place output size is decided.
 pub fn render(res: &CmdResult, status: &Status, fmt: Format, budget: usize, handles: &mut Handles) -> String {
-    let limit = bytes_for(budget);
+    let limit = match res {
+        Ok(d) if d.whole => usize::MAX,
+        _ => bytes_for(budget),
+    };
     match res {
         Err(f) => render_error(f, status, fmt),
         Ok(doc) => match fmt {

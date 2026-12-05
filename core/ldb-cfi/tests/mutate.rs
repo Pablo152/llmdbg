@@ -153,8 +153,9 @@ fn section(kind: SectionKind, data: &[u8], b: Bases) -> FrameSection<'_> {
 
 fn run_mutations(inp: &Input, iterations: usize, seed: u64) -> (usize, usize, usize) {
     let mut rng = Rng(seed);
-    let (mut fdes, mut rows, mut hdr_entries) = (0, 0, 0);
-    for it in 0..iterations {
+    // The mutants are made one by one from the seed (the same ones as in a sequential
+    // loop) and checked on all CPUs.
+    let make = |_: usize| {
         let mut buf = inp.data.clone();
         let mut hdr = inp.hdr.clone();
         // A quarter of the time, corrupt the header instead (or as well).
@@ -167,28 +168,27 @@ fn run_mutations(inp: &Input, iterations: usize, seed: u64) -> (usize, usize, us
                 mutate(&mut rng, h);
             }
         }
+        (buf, hdr)
+    };
+    let check = |it: usize, (buf, hdr): &(Vec<u8>, Option<(Vec<u8>, u64)>)| {
         // One instruction consumes at least one byte.
         let cap = buf.len() + 1;
         let r = catch_unwind(AssertUnwindSafe(|| {
-            let sec = section(inp.kind, &buf, inp.bases);
+            let sec = section(inp.kind, buf, inp.bases);
             let s = walk(sec, cap);
-            let n = match &hdr {
+            let n = match hdr {
                 Some((h, a)) => walk_hdr(h, *a, sec),
                 None => 0,
             };
             (s, n)
         }));
         match r {
-            Ok((s, n)) => {
-                fdes += s.fdes;
-                rows += s.rows;
-                hdr_entries += n;
-            }
+            Ok((s, n)) => (s.fdes, s.rows, n),
             Err(_) => {
                 let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
                 let path = dir.join(format!("ldb-cfi-crash-{}-{it}", inp.name));
-                let _ = std::fs::write(&path, &buf);
-                if let Some((h, _)) = &hdr {
+                let _ = std::fs::write(&path, buf);
+                if let Some((h, _)) = hdr {
                     let _ =
                         std::fs::write(dir.join(format!("ldb-cfi-crash-{}-{it}.hdr", inp.name)), h);
                 }
@@ -199,8 +199,38 @@ fn run_mutations(inp: &Input, iterations: usize, seed: u64) -> (usize, usize, us
                 );
             }
         }
+    };
+    let (mut fdes, mut rows, mut hdr_entries) = (0, 0, 0);
+    for (f, r, h) in par_mutants(iterations, make, check) {
+        fdes += f;
+        rows += r;
+        hdr_entries += h;
     }
     (fdes, rows, hdr_entries)
+}
+
+/// Checks `n` mutants on up to 16 threads: `make(it)` makes mutant `it` in order (it may
+/// draw from a random generator, so the mutants are those of a sequential loop), and
+/// `check` tests each; the results come back in order, and a panic is re-raised.
+fn par_mutants<M: Send + Sync, R: Send>(n: usize, mut make: impl FnMut(usize) -> M, check: impl Fn(usize, &M) -> R + Sync) -> Vec<R> {
+    const BATCH: usize = 4096;
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
+    let mut out = Vec::with_capacity(n);
+    let mut it = 0;
+    while it < n {
+        let batch: Vec<(usize, M)> = (it..(it + BATCH).min(n)).map(|i| (i, make(i))).collect();
+        it += batch.len();
+        let per = batch.len().div_ceil(threads).max(1);
+        let check = &check;
+        let parts: Vec<Vec<R>> = std::thread::scope(|s| {
+            let hs: Vec<_> = batch.chunks(per).map(|c| s.spawn(move || c.iter().map(|(i, m)| check(*i, m)).collect::<Vec<R>>())).collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        });
+        for p in parts {
+            out.extend(p);
+        }
+    }
+    out
 }
 
 /// Hand-built `.eh_frame` covering every augmentation, encoding and

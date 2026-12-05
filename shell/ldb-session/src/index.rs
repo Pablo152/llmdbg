@@ -488,12 +488,34 @@ impl SymIndex {
             2 => 1,
             _ => 0,
         };
-        func * 16 + (!name.contains('@')) as u32 * 8 + bind * 2 + (!name.starts_with("__")) as u32
+        // The name a program calls (`calloc`, `printf`, a weak symbol in glibc) over its
+        // internal aliases (`__libc_calloc`, `_IO_printf`), whatever their binding.
+        let plain = if name.starts_with("__") {
+            0
+        } else if name.starts_with('_') {
+            1
+        } else {
+            2
+        };
+        func * 64 + (!name.contains('@')) as u32 * 32 + plain * 8 + bind * 2
     }
 
-    /// The function containing `addr`: from DWARF if it describes the address, else the
-    /// ELF symbol table.
+    /// The function containing `addr`: a PLT entry (`printf@plt`), a GOT slot
+    /// (`malloc@got`, data), else from DWARF if it describes the address, else the ELF
+    /// symbol table.
     pub fn function_at(&self, elf: &ElfFile, addr: u64) -> Option<FuncHit> {
+        if let Some(e) = elf.plt().lookup(addr) {
+            let name = match e.name.strip_suffix("@plt").and_then(|n| mangled_components(n.as_bytes())) {
+                Some(c) if c.len() > 1 => format!("{}@plt", c.join("::")),
+                _ => e.name.clone(),
+            };
+            return Some(FuncHit { name, low: e.start, die: None, data: false });
+        }
+        if let Some(g) = elf.plt().got_slot(addr) {
+            if let Some(name) = self.got_name(elf, &g.held) {
+                return Some(FuncHit { name, low: g.addr, die: None, data: true });
+            }
+        }
         if let Ok(Some(c)) = function_at(self.t(cache::T_CODE_ADDR), addr, MAX_SCAN) {
             let name = self
                 .entity(c.die, c.src)
@@ -512,8 +534,42 @@ impl SymIndex {
         Some(FuncHit { name, low, die: None, data })
     }
 
+    /// The name of a GOT slot (`crate::plt`) from what it holds: `malloc@got`,
+    /// `ns::f@got`, `stdout+0x8@got`, `errno@gottpoff`. The relocation's symbol, else the
+    /// symbol at the address it stores (an IFUNC's, `strlen@got`, for its resolver,
+    /// `*ABS*+0x439c00@got` when there is none). `None` for an address no symbol covers.
+    fn got_name(&self, elf: &ElfFile, held: &crate::plt::Held) -> Option<String> {
+        use crate::plt::Held;
+        let (name, off, suffix) = match held {
+            Held::Symbol(n, d) => (n.clone(), *d, "got"),
+            Held::TpOff(n, d) => (n.clone(), *d, "gottpoff"),
+            Held::Ifunc(r) => match self.elf_symbol_at(elf, *r).filter(|x| x.1 == *r) {
+                Some(x) => (x.0, 0, "got"),
+                None => (format!("*ABS*+{r:#x}"), 0, "got"),
+            },
+            Held::Addr(a) => self.elf_symbol_at(elf, *a).map(|x| (x.0, a.wrapping_sub(x.1) as i64, "got"))?,
+        };
+        let name = match mangled_components(name.as_bytes()) {
+            Some(c) if c.len() > 1 => c.join("::"),
+            _ => name,
+        };
+        Some(match off {
+            0 => format!("{name}@{suffix}"),
+            d if d < 0 => format!("{name}-{:#x}@{suffix}", d.unsigned_abs()),
+            d => format!("{name}+{d:#x}@{suffix}"),
+        })
+    }
+
     /// The start of the function containing `addr` (for the unwinder's entry-point rule).
     pub fn function_start(&self, addr: u64) -> Option<u64> {
+        self.function_start_in(None, addr)
+    }
+
+    /// `function_start`, with the PLT entries of `elf` when given.
+    pub fn function_start_in(&self, elf: Option<&ElfFile>, addr: u64) -> Option<u64> {
+        if let Some(e) = elf.and_then(|f| f.plt().lookup(addr)) {
+            return Some(e.start);
+        }
         let syms = self.t(cache::T_SYMS);
         if let Ok(Some(c)) = function_at(self.t(cache::T_CODE_ADDR), addr, MAX_SCAN) {
             let by_die = self.t(cache::T_CODE_DIE);
@@ -724,6 +780,10 @@ impl SymIndex {
     /// matching a suffix of the qualified name at a `::`), a plain last component, or a
     /// linkage/ELF symbol name.
     pub fn lookup_function(&self, elf: &ElfFile, q: &str) -> Vec<NameMatch> {
+        if q.ends_with("@plt") {
+            // A PLT entry: `break printf@plt` (the stub, not the function).
+            return elf.plt().entries.iter().filter(|e| e.name == q).map(|e| NameMatch { name: e.name.clone(), addr: e.start, inlined: false, from_dwarf: false }).collect();
+        }
         let last = last_component(q);
         let mut out: Vec<NameMatch> = Vec::new();
         let names = self.t(cache::T_NAMES);
@@ -937,6 +997,16 @@ impl SymIndex {
     /// The function range (DWARF) containing `addr`: its DIE, unit and section.
     pub fn function_range(&self, addr: u64) -> Option<CodeRange> {
         function_at(self.t(cache::T_CODE_ADDR), addr, MAX_SCAN).ok().flatten()
+    }
+
+    /// `[low, high)` of the function code containing `addr` (link-time): its DWARF range,
+    /// else the extent of its ELF symbol (`None` for a symbol without a size).
+    pub fn function_bounds(&self, addr: u64) -> Option<(u64, u64)> {
+        if let Some(c) = self.function_range(addr) {
+            return Some((c.low, c.high));
+        }
+        let s = symbol_for_address(self.t(cache::T_SYMS), addr, MAX_SCAN).ok()??;
+        (s.size > 0 && addr.wrapping_sub(s.address) < s.size).then(|| (s.address, s.address + s.size))
     }
 
     /// Variables with a static address named `q` (qualified, last component or linkage

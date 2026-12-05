@@ -112,26 +112,53 @@ fn run_mutations(
 ) -> (usize, usize) {
     let mut rng = Rng(seed);
     let (mut units, mut rows) = (0, 0);
-    for it in 0..iterations {
-        let mut buf = line.to_vec();
-        mutate(&mut rng, &mut buf);
-        // One opcode consumes at least one byte.
-        let cap = buf.len() + 1;
-        let r = catch_unwind(AssertUnwindSafe(|| walk(&buf, line_str, strs, cap)));
-        match r {
-            Ok(seen) => {
-                units += seen.units;
-                rows += seen.rows;
-            }
-            Err(_) => {
-                let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-                    .join(format!("ldb-line-crash-{name}-{it}"));
-                let _ = std::fs::write(&path, &buf);
-                panic!(
-                    "panic on {name}, iteration {it}; input saved to {}",
-                    path.display()
-                );
-            }
+    // The mutants are made one by one from the seed (the same ones as in a sequential
+    // loop), in batches, and each batch is walked on 16 threads.
+    let mut it = 0;
+    while it < iterations {
+        let batch: Vec<(usize, Vec<u8>)> = (it..(it + 8192).min(iterations))
+            .map(|i| {
+                let mut buf = line.to_vec();
+                mutate(&mut rng, &mut buf);
+                (i, buf)
+            })
+            .collect();
+        it += batch.len();
+        let parts: Vec<(usize, usize)> = std::thread::scope(|s| {
+            let hs: Vec<_> = batch
+                .chunks(batch.len().div_ceil(16))
+                .map(|c| {
+                    s.spawn(move || {
+                        let (mut units, mut rows) = (0, 0);
+                        for (it, buf) in c {
+                            // One opcode consumes at least one byte.
+                            let cap = buf.len() + 1;
+                            let r = catch_unwind(AssertUnwindSafe(|| walk(buf, line_str, strs, cap)));
+                            match r {
+                                Ok(seen) => {
+                                    units += seen.units;
+                                    rows += seen.rows;
+                                }
+                                Err(_) => {
+                                    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+                                        .join(format!("ldb-line-crash-{name}-{it}"));
+                                    let _ = std::fs::write(&path, buf);
+                                    panic!(
+                                        "panic on {name}, iteration {it}; input saved to {}",
+                                        path.display()
+                                    );
+                                }
+                            }
+                        }
+                        (units, rows)
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        });
+        for (u, r) in parts {
+            units += u;
+            rows += r;
         }
     }
     (units, rows)

@@ -47,7 +47,7 @@ f1 0x40120b main() (dates.c:47)
 
 ![Two lanes: a break, continue, print chain needs one tool call per stop; an experiment is one call, with the probe evaluated in the daemon at each of 23 hits and aggregated by ldb-probe into one bounded answer](docs/img/experiment.svg)
 
-The tables have a fixed size whatever the number of hits; `ldb experiment show x1.23` returns one hit in full. Longer answers end with a handle (`ldb more h3`), and `ldb journal` lets a new agent pick up a session after a context loss. [`docs/cli.md`](docs/cli.md) is the command reference; its quick reference (also `ldb help`) is what to give an agent. [`docs/examples/`](docs/examples/) has complete sessions, including a hang found with a deadline and a `d8` (V8) crash with split DWARF and JIT frames.
+The tables have a fixed size whatever the number of hits; `ldb experiment show x1.23` returns one hit in full. Longer answers end with a handle (`ldb more h3`), and `ldb journal` lets a new agent pick up a session after a context loss. Hardware watchpoints (`ldb watch 'p->refs'`, also as an experiment probe that lists every writer of a field), memory search (`ldb find`) and batches of commands in one shell call (`ldb batch`) cover what an agent would otherwise spend many calls on. Inspection never changes the program; `ldb set` (write a value) and `ldb call` (run one of the program's functions, registers restored afterwards) do so on purpose, and the status line then says `MODIFIED`. [`docs/cli.md`](docs/cli.md) is the operator's start page, what to give an agent: the quick reference (also `ldb help`), how to work cheaply, and the index of the manual's topics, each printed whole by `ldb help <topic>` and kept in [`docs/cli/`](docs/cli/). [`docs/examples/`](docs/examples/) has complete sessions, including a hang found with a deadline and a `d8` (V8) crash with split DWARF and JIT frames.
 
 ## Architecture
 
@@ -107,7 +107,7 @@ Proofs reached so far:
 | L3 | The pure stack, arithmetic and comparison operations of the `ldb-expr` evaluator |
 | Translated, no proofs yet | `ldb-unwind`, `ldb-symbols`, `ldb-scope`, `ldb-fmt`, `ldb-cexpr`, `ldb-cxx`, `ldb-disasm`, `ldb-probe` |
 
-Not built yet: source-level stepping, watchpoints, function calls in expressions, probes on system calls and signals, stripped binaries. A probe hit costs about 44 to 60 µs on the development host, most of it the ptrace stop itself; the PRD's 20 µs target would need an in-process agent.
+Not built yet: source-level stepping, software watchpoints (the hardware ones cover 32 bytes), floating-point and structure arguments in `ldb call`, probes on system calls and signals, stripped binaries. A probe hit costs about 44 to 60 µs on the development host, most of it the ptrace stop itself; the PRD's 20 µs target would need an in-process agent.
 
 ## Evaluation
 
@@ -144,6 +144,6 @@ Requires Rust, elan (Lean), opam and OCaml 5.3.0. Linux x86-64 only.
 | `shell/` | `ldb-sys` (raw system calls, the only `unsafe`), `ldb-target` (ptrace backend), `ldb-session` (the daemon's logic: symbols, unwinding, variables, commands, budgets, journal, experiments, viewer events), `ldb` (the `ldb` and `ldbd` binaries, end-to-end tests), `ldb-viz` (the viewer hub and its page). |
 | `proofs/` | Lean project. `Generated/` is Aeneas output, one module per crate; `Proofs/` holds the hand-written proofs; `AxiomCheck/` fails the build if a theorem depends on a non-standard axiom. `Proofs.lean` and `AxiomCheck.lean` are the build roots. |
 | `scripts/` | `check.sh` (the gate) and `split_generated.py` (cuts the translation into per-crate modules), with its tests. |
-| `docs/` | `PRD.md` (requirements, design, status), `cli.md` (command reference for an LLM operator), `examples/` (real sessions and viewer recordings), `viz-design.html` and `viz-protocol.md` (live viewer), `aeneas-notes.md` (Rust shapes Aeneas accepts), `proof-guide.md`, `shell-notes.md`, `img/` (this page's images). |
+| `docs/` | `PRD.md` (requirements, design, status), `cli.md` and `cli/` (the operator's manual: start page and one file per `ldb help` topic), `examples/` (real sessions and viewer recordings), `viz-design.html` and `viz-protocol.md` (live viewer), `aeneas-notes.md` (Rust shapes Aeneas accepts), `proof-guide.md`, `shell-notes.md`, `img/` (this page's images). |
 | `eval/` | The seeded-bug programs for the `ldb` and gdb comparison. |
 | `tools/` | `PINS` (Charon and Aeneas commits) and `build-aeneas.sh`. |

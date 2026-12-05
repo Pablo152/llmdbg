@@ -417,15 +417,40 @@ fn oracle() {
             return;
         }
     }
+    // The configurations are independent (each its own binary and oracle runs): all at
+    // once; the totals are sums.
+    let per: Vec<Option<Totals>> = std::thread::scope(|s| {
+        let hs: Vec<_> = CONFIGS
+            .iter()
+            .map(|c| {
+                s.spawn(move || {
+                    if !have(c.cc) {
+                        eprintln!("{}: {} not found, skipped", c.label, c.cc);
+                        return None;
+                    }
+                    let path = compile(c)?;
+                    let mut t = Totals::default();
+                    check_binary(c, &path, &mut t);
+                    t.binaries += 1;
+                    Some(t)
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
     let mut tot = Totals::default();
-    for c in CONFIGS {
-        if !have(c.cc) {
-            eprintln!("{}: {} not found, skipped", c.label, c.cc);
-            continue;
-        }
-        let Some(path) = compile(c) else { continue };
-        check_binary(c, &path, &mut tot);
-        tot.binaries += 1;
+    for t in per.into_iter().flatten() {
+        tot.binaries += t.binaries;
+        tot.code_dies += t.code_dies;
+        tot.var_addrs += t.var_addrs;
+        tot.fn_names += t.fn_names;
+        tot.syms += t.syms;
+        tot.chains += t.chains;
+        tot.chain_frames += t.chain_frames;
+        tot.inline_frames += t.inline_frames;
+        tot.qualified += t.qualified;
+        tot.type_units += t.type_units;
+        tot.name_lookups += t.name_lookups;
     }
     eprintln!("oracle totals: {tot:#?}");
     assert!(tot.binaries >= 10, "too few configurations ran");

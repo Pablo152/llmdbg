@@ -152,6 +152,10 @@ pub enum StopKind {
     Exec { path: String },
     Attached,
     Watchpoint { addr: u64 },
+    /// A watchpoint of `ldb watch` reported an access (`crate::watch::WatchStop`).
+    Watch(Box<crate::watch::WatchStop>),
+    /// The frame holding a watched local returned: watchpoint `wid` (`expr`) was deleted.
+    WatchScope { wid: u32, expr: String, func: String },
     /// An experiment (`ldb experiment`) ended at a hit of one of its probes: experiment
     /// `xid`, probe `probe` (`p1` or its name), hit sequence number `hit`, and why
     /// (`stop after 50 hits of p1`).
@@ -181,6 +185,8 @@ impl StopKind {
             StopKind::Exec { .. } => "exec".into(),
             StopKind::Attached => "attached".into(),
             StopKind::Watchpoint { .. } => "watchpoint".into(),
+            StopKind::Watch(w) => format!("watchpoint w{}", w.wid),
+            StopKind::WatchScope { wid, .. } => format!("watchpoint w{wid} out of scope"),
             StopKind::Probe { xid, probe, .. } => format!("probe x{xid}.{probe}"),
         }
     }
@@ -262,6 +268,16 @@ pub struct Session {
     pub obs: crate::observe::Obs,
     /// Results of experiments (`ldb experiment`), the last few kept.
     pub experiments: crate::experiment::Store,
+    /// Watchpoints (`ldb watch`), `w1`, `w2`, ...
+    pub watches: Vec<crate::watch::Watch>,
+    pub next_watch: u32,
+    /// Notes for the next answer that reports a stop (watchpoints re-armed or deleted
+    /// when a process started or ended).
+    pub pending_notes: Vec<String>,
+    /// Changes `ldb set` and `ldb call` made to this process: (`set` or `call`, what, at
+    /// which stop). Shown in the status line, so that later behaviour is never taken for
+    /// the unmodified program's.
+    pub modified: Vec<(&'static str, String)>,
 }
 
 impl Session {
@@ -289,6 +305,10 @@ impl Session {
             vhandles: Default::default(),
             obs: Default::default(),
             experiments: Default::default(),
+            watches: Vec::new(),
+            next_watch: 0,
+            pending_notes: Vec::new(),
+            modified: Vec::new(),
         }
     }
 
@@ -343,6 +363,19 @@ impl Session {
             }
             parts.push(format!("pid {}", p.pid));
             j.set("pid", p.pid);
+            if !self.modified.is_empty() {
+                let sets = self.modified.iter().filter(|m| m.0 == "set").count();
+                let calls = self.modified.len() - sets;
+                let mut what = Vec::new();
+                if sets > 0 {
+                    what.push(format!("{sets} set{}", if sets == 1 { "" } else { "s" }));
+                }
+                if calls > 0 {
+                    what.push(format!("{calls} call{}", if calls == 1 { "" } else { "s" }));
+                }
+                parts.push(format!("MODIFIED by {}", what.join(", ")));
+                j.set("modified", Json::obj().with("set", sets).with("call", calls));
+            }
         } else if let Some(c) = self.current.as_ref().filter(|c| c.kind.is_exit()) {
             parts.push(format!("{} at e{}", c.kind.reason(), c.id));
             j.set("state", "exited");
@@ -846,7 +879,8 @@ pub fn kind_json(s: &Session, k: &StopKind) -> Json {
         StopKind::Killed { .. } => "killed",
         StopKind::Exec { .. } => "exec",
         StopKind::Attached => "attached",
-        StopKind::Watchpoint { .. } => "watchpoint",
+        StopKind::Watchpoint { .. } | StopKind::Watch(_) => "watchpoint",
+        StopKind::WatchScope { .. } => "watchpoint-scope",
         StopKind::Probe { .. } => "probe",
     });
     match k {
@@ -890,6 +924,19 @@ pub fn kind_json(s: &Session, k: &StopKind) -> Json {
         StopKind::Exec { path } => j.set("path", path.as_str()),
         StopKind::Attached => {}
         StopKind::Watchpoint { addr: a } => j.set("addr", addr(*a)),
+        StopKind::Watch(w) => {
+            if let Json::Obj(m) = w.json() {
+                for (k, v) in m {
+                    j.set(&k, v);
+                }
+            }
+        }
+        StopKind::WatchScope { wid, expr, func } => {
+            j.set("watch", format!("w{wid}"));
+            j.set("expr", expr.as_str());
+            j.set("function", func.as_str());
+            j.set("deleted", true);
+        }
         StopKind::Probe { addr: a, xid, probe, hit, why } => {
             j.set("addr", addr(*a));
             j.set("experiment", format!("x{xid}"));

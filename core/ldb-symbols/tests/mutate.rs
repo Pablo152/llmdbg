@@ -130,27 +130,55 @@ fn mutate() {
     let start = Instant::now();
     let mut slowest = 0f64;
     let mut total_records = 0usize;
-    for it in 0..iters {
-        let data = &bins[it % bins.len()];
-        let base = Bin::from_bytes(data.clone()).unwrap();
-        let present: Vec<(usize, usize)> = SECTIONS.iter().filter_map(|n| base.map.get(*n).copied()).filter(|&(_, n)| n > 0).collect();
-        let mut m = data.clone();
-        let (off, len) = present[rng.below(present.len() as u64) as usize];
-        let flips = 1 + rng.below(8);
-        for _ in 0..flips {
-            let p = off + rng.below(len as u64) as usize;
-            match rng.below(3) {
-                0 => m[p] ^= 1 << rng.below(8),
-                1 => m[p] = rng.next() as u8,
-                _ => m[p] = [0, 0xff, 0x80, 0x7f][rng.below(4) as usize],
-            }
+    // The mutants are made one by one from the seed (the same ones as in a sequential
+    // loop), in batches, and each batch is exercised on 16 threads.
+    let bases: Vec<Bin> = bins.iter().map(|d| Bin::from_bytes(d.clone()).unwrap()).collect();
+    let mut it = 0;
+    while it < iters {
+        let batch: Vec<(usize, Bin)> = (it..(it + 1024).min(iters))
+            .map(|it| {
+                let data = &bins[it % bins.len()];
+                let base = &bases[it % bins.len()];
+                let present: Vec<(usize, usize)> = SECTIONS.iter().filter_map(|n| base.map.get(*n).copied()).filter(|&(_, n)| n > 0).collect();
+                let mut m = data.clone();
+                let (off, len) = present[rng.below(present.len() as u64) as usize];
+                let flips = 1 + rng.below(8);
+                for _ in 0..flips {
+                    let p = off + rng.below(len as u64) as usize;
+                    match rng.below(3) {
+                        0 => m[p] ^= 1 << rng.below(8),
+                        1 => m[p] = rng.next() as u8,
+                        _ => m[p] = [0, 0xff, 0x80, 0x7f][rng.below(4) as usize],
+                    }
+                }
+                (it, Bin { data: m, map: base.map.clone() })
+            })
+            .collect();
+        it += batch.len();
+        let per = batch.len().div_ceil(16);
+        let parts: Vec<(usize, f64)> = std::thread::scope(|s| {
+            let hs: Vec<_> = batch
+                .chunks(per)
+                .map(|c| {
+                    s.spawn(move || {
+                        let (mut records, mut slow) = (0usize, 0f64);
+                        for (it, mb) in c {
+                            let t = Instant::now();
+                            records += exercise(mb);
+                            let dt = t.elapsed().as_secs_f64();
+                            slow = slow.max(dt);
+                            assert!(dt < 20.0, "iteration {it} took {dt} s");
+                        }
+                        (records, slow)
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        });
+        for (r, sl) in parts {
+            total_records += r;
+            slowest = slowest.max(sl);
         }
-        let mb = Bin { data: m, map: base.map.clone() };
-        let t = Instant::now();
-        total_records += exercise(&mb);
-        let dt = t.elapsed().as_secs_f64();
-        slowest = slowest.max(dt);
-        assert!(dt < 20.0, "iteration {it} took {dt} s");
     }
     eprintln!(
         "{iters} mutants of {} binaries in {:.1} s (slowest {:.3} s), {total_records} records",

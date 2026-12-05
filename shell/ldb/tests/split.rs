@@ -90,17 +90,19 @@ fn builds() -> &'static (PathBuf, Vec<Build>) {
             ("gcc-O0-dwarf4-dwp", "gcc", "g++", &["-O0", "-gdwarf-4"], Some("dwp")),
             ("clang-O2-dwarf5-llvm-dwp", "clang", "clang++", &["-O2"], Some("llvm-dwp")),
         ];
-        for &(label, cc, cxx, flags, pack) in configs {
+        // Each configuration builds in its own directory: all at once.
+        let built = std::sync::Mutex::new(Vec::new());
+        par_each(configs, |&(label, cc, cxx, flags, pack)| {
             if !have(cc) || pack.is_some_and(|p| !have(p)) {
                 eprintln!("{label}: {cc} or the packager is missing; skipped");
-                continue;
+                return;
             }
             let dir = root.join(label);
             std::fs::create_dir_all(&dir).unwrap();
             let split: Vec<&str> = std::iter::once("-gsplit-dwarf").chain(flags.iter().copied()).collect();
             if !build_prog(cc, &dir, &root, "prog", &split) || !build_prog(cc, &dir, &root, "prog-nosplit", flags) {
                 eprintln!("{label}: the compiler cannot build it here; skipped");
-                continue;
+                return;
             }
             let cxxp = run_ok(Command::new(cxx).current_dir(&dir).args(["-g", "-gsplit-dwarf"]).args(flags).args(["-o", "cxx"]).arg(inferior("cxx.cc"))).then(|| dir.join("cxx"));
             if let Some(p) = pack {
@@ -110,7 +112,7 @@ fn builds() -> &'static (PathBuf, Vec<Build>) {
                 }
                 if !ok {
                     eprintln!("{label}: {p} failed; skipped");
-                    continue;
+                    return;
                 }
                 for e in std::fs::read_dir(&dir).unwrap().flatten() {
                     if e.path().extension().is_some_and(|x| x == "dwo") {
@@ -118,8 +120,12 @@ fn builds() -> &'static (PathBuf, Vec<Build>) {
                     }
                 }
             }
-            out.push(Build { label: label.to_string(), prog: dir.join("prog"), twin: dir.join("prog-nosplit"), cxx: cxxp, optimized: flags.contains(&"-O2"), dwp: pack.is_some() });
-        }
+            built.lock().unwrap().push(Build { label: label.to_string(), prog: dir.join("prog"), twin: dir.join("prog-nosplit"), cxx: cxxp, optimized: flags.contains(&"-O2"), dwp: pack.is_some() });
+        });
+        // In the order of `configs`, as when they were built one by one.
+        let mut built = built.into_inner().unwrap();
+        built.sort_by_key(|b| configs.iter().position(|c| c.0 == b.label));
+        out.extend(built);
         (root, out)
     })
 }
@@ -171,7 +177,7 @@ fn split_values_match_gdb() {
             return;
         }
         let (_, bs) = builds();
-        for b in bs {
+        par_each(bs, |b| {
             let tag = &b.label;
             let p = b.prog.to_str().unwrap();
             let l = Ldb::new("split-vals");
@@ -245,7 +251,7 @@ fn split_values_match_gdb() {
                 let gap = b.optimized && unavailable(val) && !unavailable(gv);
                 assert!(gap || same_value(val, gv), "{tag}: {name}: ours {val:?} gdb {gv:?}");
             }
-        }
+        });
     });
 }
 
@@ -257,8 +263,12 @@ fn split_breakpoints_match_gdb() {
             return;
         }
         let (_, bs) = builds();
-        for b in bs {
-            for (loc, mode) in [("target_fn", "bp"), ("prog.c:75", "bp"), ("prog.c:29", "segv"), ("use_inline", "inline"), ("prog.c:33", "inline")] {
+        let jobs: Vec<(&Build, &str, &str)> = bs
+            .iter()
+            .flat_map(|b| [("target_fn", "bp"), ("prog.c:75", "bp"), ("prog.c:29", "segv"), ("use_inline", "inline"), ("prog.c:33", "inline")].map(|(loc, mode)| (b, loc, mode)))
+            .collect();
+        par_each(&jobs, |&(b, loc, mode)| {
+            {
                 let tag = format!("{} break {loc}", b.label);
                 let l = Ldb::new("split-brk");
                 l.ok(&["open", b.prog.to_str().unwrap(), "--", mode]);
@@ -270,7 +280,7 @@ fn split_breakpoints_match_gdb() {
                 let pc = fr.first().and_then(|f| u64::from_str_radix(s(f, "pc").trim_start_matches("0x"), 16).ok());
                 assert_eq!(pc, pc_of(&g), "{tag}: ours {r}\ngdb {g}");
             }
-        }
+        });
     });
 }
 

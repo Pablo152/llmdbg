@@ -519,3 +519,50 @@ fn interrupt_flag_ends_run() {
         t.kill().unwrap();
     });
 }
+
+/// `run_alone` runs one thread while the others stay stopped: their work does not
+/// advance, events queued for them stay queued, the run ends at the deadline with every
+/// thread stopped, and the program then finishes normally.
+#[test]
+fn run_alone_keeps_the_other_threads_stopped() {
+    let exe = need_inferior!().to_path_buf();
+    with_timeout(120, move || {
+        let f = sym(&exe, "thread_hit");
+        let arr = sym(&exe, "per_thread");
+        let mut t = launch(&exe, &["threads", "4", "3000000"]);
+        let id = t.insert_breakpoint(f).unwrap();
+        let tid = match resume(&mut t) {
+            StopEvent::Breakpoint { tid, .. } => tid,
+            e => panic!("{e:?}"),
+        };
+        let idx = t.regs(tid).unwrap().rdi as usize;
+        t.remove_breakpoint(id).unwrap();
+        let read = |t: &Target| -> Vec<u64> {
+            let m = t.read_memory(arr, 4 * 8).unwrap();
+            m.data.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect()
+        };
+        let before = read(&t);
+        let others: Vec<i32> = t.tids().unwrap().into_iter().filter(|x| *x != tid).collect();
+        let regs_before: Vec<_> = others.iter().map(|o| t.regs(*o).unwrap().rip).collect();
+        let queued = t.queued_events().unwrap();
+        let start = Instant::now();
+        match t.run_alone(tid, start + Duration::from_millis(300)).unwrap() {
+            StopEvent::DeadlineExpired { unresponsive } => assert!(unresponsive.is_empty()),
+            e => panic!("{e:?}"),
+        }
+        assert!(start.elapsed() < Duration::from_millis(300) + DEADLINE_SLACK);
+        assert!(all_traced_stopped(t.pid()), "{:?}", thread_states(t.pid()));
+        let after = read(&t);
+        for i in 0..4 {
+            if i == idx {
+                assert!(after[i] > before[i], "thread {i} ran: {before:?} -> {after:?}");
+            } else {
+                assert_eq!(after[i], before[i], "thread {i} stayed stopped: {before:?} -> {after:?}");
+            }
+        }
+        let regs_after: Vec<_> = others.iter().map(|o| t.regs(*o).unwrap().rip).collect();
+        assert_eq!(regs_before, regs_after);
+        assert_eq!(t.queued_events().unwrap(), queued);
+        assert_eq!(run_to_exit(&mut t), 0);
+    });
+}

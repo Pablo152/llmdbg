@@ -141,3 +141,31 @@ fn errors() {
     fails("probe f\nstop when a\nstop when b\nstop when c\nstop when d\nstop when e", E_TOO_MANY_WHEN);
     fails(&"x".repeat(ldb_probe::MAX_SPEC + 1), E_TOO_LONG);
 }
+
+#[test]
+fn watch_probes_and_set_actions() {
+    use ldb_probe::{LOC_WATCH, MAX_SETS, WATCH_DEPTH};
+    let t = "probe watch ((struct node *)0x4ace20)->refs as refs; capture $rip\nprobe stops.cpp:20; set timers.firing_ = 1; set f.code[122].a = 124\nprobe watch g; bt 2";
+    let sp = ok(t);
+    assert_eq!(sp.n, 3);
+    let w = sp.probes[0];
+    assert_eq!(w.kind, LOC_WATCH);
+    assert_eq!(s(t, w.loc), "((struct node *)0x4ace20)->refs");
+    assert_eq!(s(t, w.name), "refs");
+    assert_eq!(w.depth, WATCH_DEPTH);
+    assert_eq!(w.nsets, 0);
+    let b = sp.probes[1];
+    assert_eq!(b.kind, LOC_LINE);
+    assert_eq!(b.nsets, 2);
+    assert_eq!(s(t, b.sets[0]), "timers.firing_ = 1");
+    assert_eq!(s(t, b.sets[1]), "f.code[122].a = 124");
+    assert_eq!(b.depth, 0);
+    assert_eq!(sp.probes[2].depth, 2);
+    fails("probe f; set", spec::E_NO_EXPR);
+    assert_eq!(fails("set x = 1", spec::E_NO_PROBE), "set x = 1");
+    let many: String = (0..=MAX_SETS).map(|i| format!("; set x = {i}")).collect();
+    fails(&format!("probe f{many}"), spec::E_TOO_MANY_SETS);
+    // `watch` alone is a function name (as `syscall` and `signal` are).
+    assert_eq!(ok("probe watch").probes[0].kind, LOC_FUNC);
+    assert_eq!(ok("probe watch as w2").probes[0].kind, LOC_FUNC);
+}

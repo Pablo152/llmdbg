@@ -10,6 +10,10 @@
 //!                                  (`syscall NAME` and `signal NAME` are reserved)
 //! if EXPR | where EXPR             record only hits where EXPR holds
 //! capture EXPR[, EXPR...]          values to aggregate (several lines add up)
+//! probe [at] watch EXPRESSION      every write to the object EXPRESSION names (default
+//!                                  `backtrace 4`: the writers)
+//! set LVALUE = EXPR                write a value at each recorded hit (the shell
+//!                                  evaluates and writes it; at most MAX_SETS)
 //! backtrace [N] | bt [N]           group hits by their N innermost frames (default 8)
 //! limit N                          disable the probe after N recorded hits
 //! stop PART [or PART...]           PART: after N [hits] [of PROBE]
@@ -24,7 +28,7 @@
 //! statement at the word `or` outside them. The parse gives byte spans of
 //! the text; the shell compiles the expressions they delimit.
 
-use crate::{LOC_ADDR, LOC_FUNC, LOC_LINE, LOC_SIGNAL, LOC_SYSCALL, MAX_CAPS, MAX_DEPTH, MAX_PROBES, MAX_SPEC, MAX_WHEN, NO_PROBE};
+use crate::{LOC_ADDR, LOC_FUNC, LOC_LINE, LOC_SIGNAL, LOC_SYSCALL, LOC_WATCH, MAX_CAPS, MAX_DEPTH, MAX_PROBES, MAX_SETS, MAX_SPEC, MAX_WHEN, NO_PROBE, WATCH_DEPTH};
 
 /// A byte range of the experiment text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +75,9 @@ pub struct ProbeSpec {
     pub cond: Span,
     pub caps: [Span; MAX_CAPS],
     pub ncaps: usize,
+    /// `set` actions (`lvalue = expr`, delimited only), run at each recorded hit.
+    pub sets: [Span; MAX_SETS],
+    pub nsets: usize,
     /// Frames of the call-path digest (0: none).
     pub depth: u8,
     /// Recorded hits after which the probe is disabled (0: no limit).
@@ -80,7 +87,7 @@ pub struct ProbeSpec {
 }
 
 pub const EMPTY_PROBE: ProbeSpec =
-    ProbeSpec { kind: LOC_FUNC, loc: NO_SPAN, line: 0, name: NO_SPAN, cond: NO_SPAN, caps: [NO_SPAN; MAX_CAPS], ncaps: 0, depth: 0, limit: 0, stmt: NO_SPAN };
+    ProbeSpec { kind: LOC_FUNC, loc: NO_SPAN, line: 0, name: NO_SPAN, cond: NO_SPAN, caps: [NO_SPAN; MAX_CAPS], ncaps: 0, sets: [NO_SPAN; MAX_SETS], nsets: 0, depth: 0, limit: 0, stmt: NO_SPAN };
 
 /// A parsed experiment.
 #[derive(Clone, Copy, Debug)]
@@ -152,6 +159,8 @@ pub const E_QUOTE: u8 = 14;
 pub const E_BAD_NAME: u8 = 15;
 /// A backtrace depth of 0 or above `MAX_DEPTH`.
 pub const E_DEPTH: u8 = 16;
+/// More than `MAX_SETS` `set` actions in one probe.
+pub const E_TOO_MANY_SETS: u8 = 17;
 
 fn err(kind: u8, a: usize, b: usize) -> Error {
     Error { kind, start: a as u16, end: b as u16 }
@@ -164,6 +173,7 @@ pub fn parse(text: &[u8]) -> Result<Spec, Error> {
     }
     let mut p = EMPTY_PARSER;
     statements(text, &mut p)?;
+    watch_defaults(&mut p);
     resolve_refs(text, &mut p)?;
     resolve_when(text, &mut p)?;
     if p.spec.n == 0 {
@@ -488,6 +498,8 @@ fn statement(text: &[u8], p: &mut Parser, from: usize, to: usize) -> Result<(), 
         bt_stmt(text, p, rest, b, a)
     } else if kw(text, a, w, b"limit") {
         limit_stmt(text, p, rest, b, a)
+    } else if kw(text, a, w, b"set") {
+        set_stmt(p, rest, b, a)
     } else if kw(text, a, w, b"stop") {
         stop_stmt(text, p, rest, b)
     } else {
@@ -577,6 +589,8 @@ fn probe_loc(text: &[u8], a: usize, le: usize, s: usize, b: usize) -> Result<Pro
         Ok(named_loc(LOC_SYSCALL, skip_ws(text, kind_word, le), le))
     } else if kw(text, a, kind_word, b"signal") && kind_word < le {
         Ok(named_loc(LOC_SIGNAL, skip_ws(text, kind_word, le), le))
+    } else if kw(text, a, kind_word, b"watch") && kind_word < le {
+        Ok(named_loc(LOC_WATCH, skip_ws(text, kind_word, le), le))
     } else {
         code_loc(text, a, le)
     }
@@ -616,6 +630,32 @@ fn line_loc(text: &[u8], a: usize, c: usize, le: usize) -> Result<ProbeSpec, Err
     let mut pr = named_loc(LOC_LINE, a, c);
     pr.line = line as u32;
     Ok(pr)
+}
+
+/// `set LVALUE = EXPR`: kept whole (the shell splits and compiles it).
+fn set_stmt(p: &mut Parser, a: usize, b: usize, s: usize) -> Result<(), Error> {
+    let i = current(p, s, b)?;
+    if a >= b {
+        return Err(err(E_NO_EXPR, s, b));
+    }
+    let k = p.spec.probes[i].nsets;
+    if k >= MAX_SETS {
+        return Err(err(E_TOO_MANY_SETS, s, b));
+    }
+    p.spec.probes[i].sets[k] = span(a, b);
+    p.spec.probes[i].nsets = k + 1;
+    Ok(())
+}
+
+/// A `watch` probe without `backtrace` groups its hits by their writers.
+fn watch_defaults(p: &mut Parser) {
+    let mut i = 0;
+    while i < p.spec.n && i < MAX_PROBES {
+        if p.spec.probes[i].kind == LOC_WATCH && p.spec.probes[i].depth == 0 {
+            p.spec.probes[i].depth = WATCH_DEPTH;
+        }
+        i += 1;
+    }
 }
 
 fn cond_stmt(text: &[u8], p: &mut Parser, a: usize, b: usize, s: usize) -> Result<(), Error> {

@@ -127,7 +127,7 @@ fn sections_for(mods: &ModuleSet, pc: u64) -> Option<(SectionInfo, usize)> {
     let l = &mods.loaded[i];
     let e = &l.module.elf;
     let b = l.bias;
-    let fstart = l.module.index.function_start(pc.wrapping_sub(b));
+    let fstart = l.module.index.function_start_in(Some(e), pc.wrapping_sub(b));
     let got = e.sec_addr(".got.plt").or_else(|| e.sec_addr(".got"));
     let info = SectionInfo {
         eh_frame_hdr_addr: e.sec_addr(".eh_frame_hdr").unwrap_or(0).wrapping_add(b),

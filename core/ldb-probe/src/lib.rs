@@ -88,6 +88,8 @@ pub mod stats;
 pub const MAX_PROBES: usize = 8;
 /// Captures of one probe.
 pub const MAX_CAPS: usize = 6;
+/// `set` actions per probe.
+pub const MAX_SETS: usize = 4;
 /// `stop when` conditions of one experiment.
 pub const MAX_WHEN: usize = 4;
 /// Bytes of a value's text kept in rows and tables (longer texts are cut
@@ -168,6 +170,11 @@ pub const LOC_ADDR: u8 = 2;
 pub const LOC_SYSCALL: u8 = 3;
 /// `signal NAME` (reserved: parsed, not run yet).
 pub const LOC_SIGNAL: u8 = 4;
+/// `watch EXPRESSION`: every write to the object the expression names (a hardware
+/// watchpoint); hits are writes.
+pub const LOC_WATCH: u8 = 5;
+/// Call-path depth of a `watch` probe without a `backtrace` statement (its writers).
+pub const WATCH_DEPTH: u8 = 4;
 
 /// A protocol error: an input the engine did not ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

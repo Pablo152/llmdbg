@@ -270,15 +270,28 @@ pub struct InsnText {
 }
 
 /// `name+0x10` (`name` at offset 0) of the symbol covering `a`, else `module+0x...`.
+/// Without a process, addresses are the program file's link-time addresses.
 pub fn sym_text(s: &Session, a: u64) -> Option<String> {
-    let l = s.modules.find(a)?;
-    let la = a.wrapping_sub(l.bias);
-    match l.module.index.function_at(&l.module.elf, la) {
+    let (m, bias, name) = match s.modules.find(a) {
+        Some(l) => (l.module.clone(), l.bias, l.name()),
+        None if s.modules.loaded.is_empty() => {
+            let m = s.modules.main.clone()?;
+            let (lo, hi) = m.elf.load_range();
+            if a < lo || a >= hi {
+                return None;
+            }
+            let n = m.name();
+            (m, 0, n)
+        }
+        None => return None,
+    };
+    let la = a.wrapping_sub(bias);
+    match m.index.function_at(&m.elf, la) {
         Some(h) => {
             let off = la.wrapping_sub(h.low);
             Some(if off == 0 { h.name } else { format!("{}+{off:#x}", h.name) })
         }
-        None => Some(format!("{}+{la:#x}", l.name())),
+        None => Some(format!("{name}+{la:#x}")),
     }
 }
 

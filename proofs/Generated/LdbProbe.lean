@@ -22,52 +22,52 @@ set_option maxRecDepth 2048
 namespace ldb_core
 
 /-- [ldb_probe::C_ERROR]
-    Source: 'core/ldb-probe/src/lib.rs', lines 129:0-129:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 131:0-131:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_ERROR : Std.U8 := 6#u8
 
 /-- [ldb_probe::C_FLOAT]
-    Source: 'core/ldb-probe/src/lib.rs', lines 125:0-125:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 127:0-127:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_FLOAT : Std.U8 := 4#u8
 
 /-- [ldb_probe::C_NONE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 117:0-117:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 119:0-119:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_NONE : Std.U8 := 0#u8
 
 /-- [ldb_probe::C_POINTER]
-    Source: 'core/ldb-probe/src/lib.rs', lines 123:0-123:28
+    Source: 'core/ldb-probe/src/lib.rs', lines 125:0-125:28
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_POINTER : Std.U8 := 3#u8
 
 /-- [ldb_probe::C_SIGNED]
-    Source: 'core/ldb-probe/src/lib.rs', lines 119:0-119:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 121:0-121:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_SIGNED : Std.U8 := 1#u8
 
 /-- [ldb_probe::C_TEXT]
-    Source: 'core/ldb-probe/src/lib.rs', lines 127:0-127:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 129:0-129:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_TEXT : Std.U8 := 5#u8
 
 /-- [ldb_probe::C_UNSIGNED]
-    Source: 'core/ldb-probe/src/lib.rs', lines 121:0-121:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 123:0-123:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.C_UNSIGNED : Std.U8 := 2#u8
 
 /-- [ldb_probe::EXACT]
-    Source: 'core/ldb-probe/src/lib.rs', lines 101:0-101:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 103:0-103:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.EXACT : Std.Usize := 256#usize
 
 /-- [ldb_probe::EXT]
-    Source: 'core/ldb-probe/src/lib.rs', lines 103:0-103:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 105:0-105:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.EXT : Std.Usize := 4#usize
 
 /-- [ldb_probe::Error]
-    Source: 'core/ldb-probe/src/lib.rs', lines 174:0-183:1
+    Source: 'core/ldb-probe/src/lib.rs', lines 181:0-190:1
     Visibility: public -/
 inductive ldb_probe.Error where
 | Phase : ldb_probe.Error
@@ -86,14 +86,14 @@ instance ldb_probe.Error.instDiscriminant : Aeneas.Std.Discriminant ldb_probe.Er
   read_discriminant := ldb_probe.Error.read_discriminant
 
 /-- [ldb_probe::{impl core::clone::Clone for ldb_probe::Error}::clone]:
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:9-173:14
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:9-180:14
     Visibility: public -/
 def ldb_probe.Error.Insts.CoreCloneClone.clone
   (self : ldb_probe.Error) : Result ldb_probe.Error := do
   ok self
 
 /-- Trait implementation: [ldb_probe::{impl core::clone::Clone for ldb_probe::Error}]
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:9-173:14 -/
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:9-180:14 -/
 @[reducible]
 def ldb_probe.Error.Insts.CoreCloneClone : core.clone.Clone ldb_probe.Error
   := {
@@ -101,7 +101,7 @@ def ldb_probe.Error.Insts.CoreCloneClone : core.clone.Clone ldb_probe.Error
 }
 
 /-- [ldb_probe::{impl core::cmp::PartialEq<ldb_probe::Error> for ldb_probe::Error}::eq]:
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:29-173:38
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:29-180:38
     Visibility: public -/
 def ldb_probe.Error.Insts.CoreCmpPartialEqError.eq
   (self : ldb_probe.Error) (other : ldb_probe.Error) : Result Bool := do
@@ -110,7 +110,7 @@ def ldb_probe.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [ldb_probe::{impl core::cmp::PartialEq<ldb_probe::Error> for ldb_probe::Error}]
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:29-173:38 -/
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:29-180:38 -/
 @[reducible]
 def ldb_probe.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   ldb_probe.Error ldb_probe.Error := {
@@ -118,14 +118,14 @@ def ldb_probe.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [ldb_probe::{impl core::cmp::Eq for ldb_probe::Error}]
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:40-173:42 -/
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:40-180:42 -/
 @[reducible]
 def ldb_probe.Error.Insts.CoreCmpEq : core.cmp.Eq ldb_probe.Error := {
   partialEqInst := ldb_probe.Error.Insts.CoreCmpPartialEqError
 }
 
 /-- Trait implementation: [ldb_probe::{impl core::marker::Copy for ldb_probe::Error}]
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:16-173:20 -/
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:16-180:20 -/
 @[reducible]
 def ldb_probe.Error.Insts.CoreMarkerCopy : core.marker.Copy ldb_probe.Error
   := {
@@ -133,41 +133,46 @@ def ldb_probe.Error.Insts.CoreMarkerCopy : core.marker.Copy ldb_probe.Error
 }
 
 /-- Trait implementation: [ldb_probe::{impl core::marker::StructuralPartialEq for ldb_probe::Error}]
-    Source: 'core/ldb-probe/src/lib.rs', lines 173:29-173:38 -/
+    Source: 'core/ldb-probe/src/lib.rs', lines 180:29-180:38 -/
 @[reducible]
 def ldb_probe.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ldb_probe.Error := {
 }
 
 /-- [ldb_probe::KMV]
-    Source: 'core/ldb-probe/src/lib.rs', lines 99:0-99:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 101:0-101:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.KMV : Std.Usize := 32#usize
 
 /-- [ldb_probe::LOC_ADDR]
-    Source: 'core/ldb-probe/src/lib.rs', lines 166:0-166:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 168:0-168:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.LOC_ADDR : Std.U8 := 2#u8
 
 /-- [ldb_probe::LOC_FUNC]
-    Source: 'core/ldb-probe/src/lib.rs', lines 162:0-162:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 164:0-164:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.LOC_FUNC : Std.U8 := 0#u8
 
 /-- [ldb_probe::LOC_LINE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 164:0-164:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 166:0-166:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.LOC_LINE : Std.U8 := 1#u8
 
 /-- [ldb_probe::LOC_SIGNAL]
-    Source: 'core/ldb-probe/src/lib.rs', lines 170:0-170:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 172:0-172:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.LOC_SIGNAL : Std.U8 := 4#u8
 
 /-- [ldb_probe::LOC_SYSCALL]
-    Source: 'core/ldb-probe/src/lib.rs', lines 168:0-168:30
+    Source: 'core/ldb-probe/src/lib.rs', lines 170:0-170:30
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.LOC_SYSCALL : Std.U8 := 3#u8
+
+/-- [ldb_probe::LOC_WATCH]
+    Source: 'core/ldb-probe/src/lib.rs', lines 175:0-175:28
+    Visibility: public -/
+@[global_simps, irreducible] def ldb_probe.LOC_WATCH : Std.U8 := 5#u8
 
 /-- [ldb_probe::MAX_CAPS]
     Source: 'core/ldb-probe/src/lib.rs', lines 90:0-90:30
@@ -175,7 +180,7 @@ def ldb_probe.Error.Insts.CoreMarkerStructuralPartialEq :
 @[global_simps, irreducible] def ldb_probe.MAX_CAPS : Std.Usize := 6#usize
 
 /-- [ldb_probe::MAX_DEPTH]
-    Source: 'core/ldb-probe/src/lib.rs', lines 109:0-109:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 111:0-111:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.MAX_DEPTH : Std.U8 := 64#u8
 
@@ -184,110 +189,120 @@ def ldb_probe.Error.Insts.CoreMarkerStructuralPartialEq :
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.MAX_PROBES : Std.Usize := 8#usize
 
+/-- [ldb_probe::MAX_SETS]
+    Source: 'core/ldb-probe/src/lib.rs', lines 92:0-92:30
+    Visibility: public -/
+@[global_simps, irreducible] def ldb_probe.MAX_SETS : Std.Usize := 4#usize
+
 /-- [ldb_probe::MAX_SPEC]
-    Source: 'core/ldb-probe/src/lib.rs', lines 111:0-111:34
+    Source: 'core/ldb-probe/src/lib.rs', lines 113:0-113:34
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.MAX_SPEC : Std.Usize := 16384#usize
 
 /-- [ldb_probe::MAX_WHEN]
-    Source: 'core/ldb-probe/src/lib.rs', lines 92:0-92:30
+    Source: 'core/ldb-probe/src/lib.rs', lines 94:0-94:30
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.MAX_WHEN : Std.Usize := 4#usize
 
 /-- [ldb_probe::NO_PROBE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 113:0-113:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 115:0-115:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.NO_PROBE : Std.U8 := 255#u8
 
 /-- [ldb_probe::ROWS]
-    Source: 'core/ldb-probe/src/lib.rs', lines 105:0-105:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 107:0-107:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.ROWS : Std.Usize := 8#usize
 
 /-- [ldb_probe::R_AFTER]
-    Source: 'core/ldb-probe/src/lib.rs', lines 140:0-140:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 142:0-142:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_AFTER : Std.U8 := 1#u8
 
 /-- [ldb_probe::R_AFTER_OF]
-    Source: 'core/ldb-probe/src/lib.rs', lines 142:0-142:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 144:0-144:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_AFTER_OF : Std.U8 := 2#u8
 
 /-- [ldb_probe::R_BUDGET]
-    Source: 'core/ldb-probe/src/lib.rs', lines 146:0-146:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 148:0-148:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_BUDGET : Std.U8 := 4#u8
 
 /-- [ldb_probe::R_DEADLINE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 154:0-154:29
+    Source: 'core/ldb-probe/src/lib.rs', lines 156:0-156:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_DEADLINE : Std.U8 := 8#u8
 
 /-- [ldb_probe::R_ERROR]
-    Source: 'core/ldb-probe/src/lib.rs', lines 158:0-158:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 160:0-160:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_ERROR : Std.U8 := 10#u8
 
 /-- [ldb_probe::R_EXITED]
-    Source: 'core/ldb-probe/src/lib.rs', lines 150:0-150:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 152:0-152:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_EXITED : Std.U8 := 6#u8
 
 /-- [ldb_probe::R_INTERRUPTED]
-    Source: 'core/ldb-probe/src/lib.rs', lines 156:0-156:32
+    Source: 'core/ldb-probe/src/lib.rs', lines 158:0-158:32
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_INTERRUPTED : Std.U8 := 9#u8
 
 /-- [ldb_probe::R_LIMITS]
-    Source: 'core/ldb-probe/src/lib.rs', lines 148:0-148:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 150:0-150:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_LIMITS : Std.U8 := 5#u8
 
 /-- [ldb_probe::R_NONE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 138:0-138:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 140:0-140:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_NONE : Std.U8 := 0#u8
 
 /-- [ldb_probe::R_SIGNAL]
-    Source: 'core/ldb-probe/src/lib.rs', lines 152:0-152:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 154:0-154:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_SIGNAL : Std.U8 := 7#u8
 
 /-- [ldb_probe::R_WHEN]
-    Source: 'core/ldb-probe/src/lib.rs', lines 144:0-144:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 146:0-146:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.R_WHEN : Std.U8 := 3#u8
 
 /-- [ldb_probe::SLOTS]
-    Source: 'core/ldb-probe/src/lib.rs', lines 107:0-107:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 109:0-109:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.SLOTS : Std.Usize := 8#usize
 
 /-- [ldb_probe::TEXT]
-    Source: 'core/ldb-probe/src/lib.rs', lines 95:0-95:27
+    Source: 'core/ldb-probe/src/lib.rs', lines 97:0-97:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.TEXT : Std.Usize := 40#usize
 
 /-- [ldb_probe::TOP]
-    Source: 'core/ldb-probe/src/lib.rs', lines 97:0-97:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 99:0-99:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.TOP : Std.Usize := 32#usize
 
 /-- [ldb_probe::V_ERROR]
-    Source: 'core/ldb-probe/src/lib.rs', lines 135:0-135:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 137:0-137:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.V_ERROR : Std.U8 := 2#u8
 
 /-- [ldb_probe::V_FALSE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 132:0-132:26
+    Source: 'core/ldb-probe/src/lib.rs', lines 134:0-134:26
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.V_FALSE : Std.U8 := 0#u8
 
 /-- [ldb_probe::V_TRUE]
-    Source: 'core/ldb-probe/src/lib.rs', lines 133:0-133:25
+    Source: 'core/ldb-probe/src/lib.rs', lines 135:0-135:25
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.V_TRUE : Std.U8 := 1#u8
+
+/-- [ldb_probe::WATCH_DEPTH]
+    Source: 'core/ldb-probe/src/lib.rs', lines 177:0-177:30
+    Visibility: public -/
+@[global_simps, irreducible] def ldb_probe.WATCH_DEPTH : Std.U8 := 4#u8
 
 /-- [ldb_probe::engine::Ask]
     Source: 'core/ldb-probe/src/engine.rs', lines 36:0-51:1
@@ -1430,91 +1445,97 @@ def ldb_probe.report.sort_keys
   ldb_probe.report.sort_keys_loop a n 1#usize
 
 /-- [ldb_probe::spec::E_BAD_NAME]
-    Source: 'core/ldb-probe/src/spec.rs', lines 152:0-152:30
+    Source: 'core/ldb-probe/src/spec.rs', lines 159:0-159:30
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_BAD_NAME : Std.U8 := 15#u8
 
 /-- [ldb_probe::spec::E_BAD_STOP]
-    Source: 'core/ldb-probe/src/spec.rs', lines 148:0-148:30
+    Source: 'core/ldb-probe/src/spec.rs', lines 155:0-155:30
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_BAD_STOP : Std.U8 := 13#u8
 
 /-- [ldb_probe::spec::E_DEPTH]
-    Source: 'core/ldb-probe/src/spec.rs', lines 154:0-154:27
+    Source: 'core/ldb-probe/src/spec.rs', lines 161:0-161:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_DEPTH : Std.U8 := 16#u8
 
 /-- [ldb_probe::spec::E_DUPLICATE]
-    Source: 'core/ldb-probe/src/spec.rs', lines 146:0-146:31
+    Source: 'core/ldb-probe/src/spec.rs', lines 153:0-153:31
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_DUPLICATE : Std.U8 := 12#u8
 
 /-- [ldb_probe::spec::E_NO_EXPR]
-    Source: 'core/ldb-probe/src/spec.rs', lines 142:0-142:29
+    Source: 'core/ldb-probe/src/spec.rs', lines 149:0-149:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_NO_EXPR : Std.U8 := 10#u8
 
 /-- [ldb_probe::spec::E_NO_LOCATION]
-    Source: 'core/ldb-probe/src/spec.rs', lines 140:0-140:32
+    Source: 'core/ldb-probe/src/spec.rs', lines 147:0-147:32
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_NO_LOCATION : Std.U8 := 9#u8
 
 /-- [ldb_probe::spec::E_NO_PROBE]
-    Source: 'core/ldb-probe/src/spec.rs', lines 130:0-130:29
+    Source: 'core/ldb-probe/src/spec.rs', lines 137:0-137:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_NO_PROBE : Std.U8 := 4#u8
 
 /-- [ldb_probe::spec::E_NO_PROBES]
-    Source: 'core/ldb-probe/src/spec.rs', lines 124:0-124:30
+    Source: 'core/ldb-probe/src/spec.rs', lines 131:0-131:30
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_NO_PROBES : Std.U8 := 1#u8
 
 /-- [ldb_probe::spec::E_NUMBER]
-    Source: 'core/ldb-probe/src/spec.rs', lines 138:0-138:27
+    Source: 'core/ldb-probe/src/spec.rs', lines 145:0-145:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_NUMBER : Std.U8 := 8#u8
 
 /-- [ldb_probe::spec::E_QUOTE]
-    Source: 'core/ldb-probe/src/spec.rs', lines 150:0-150:27
+    Source: 'core/ldb-probe/src/spec.rs', lines 157:0-157:27
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_QUOTE : Std.U8 := 14#u8
 
 /-- [ldb_probe::spec::E_TOO_LONG]
-    Source: 'core/ldb-probe/src/spec.rs', lines 126:0-126:29
+    Source: 'core/ldb-probe/src/spec.rs', lines 133:0-133:29
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_TOO_LONG : Std.U8 := 2#u8
 
 /-- [ldb_probe::spec::E_TOO_MANY_CAPS]
-    Source: 'core/ldb-probe/src/spec.rs', lines 134:0-134:34
+    Source: 'core/ldb-probe/src/spec.rs', lines 141:0-141:34
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.E_TOO_MANY_CAPS : Std.U8 := 6#u8
 
 /-- [ldb_probe::spec::E_TOO_MANY_PROBES]
-    Source: 'core/ldb-probe/src/spec.rs', lines 132:0-132:36
+    Source: 'core/ldb-probe/src/spec.rs', lines 139:0-139:36
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.E_TOO_MANY_PROBES : Std.U8 := 5#u8
 
+/-- [ldb_probe::spec::E_TOO_MANY_SETS]
+    Source: 'core/ldb-probe/src/spec.rs', lines 163:0-163:35
+    Visibility: public -/
+@[global_simps, irreducible]
+def ldb_probe.spec.E_TOO_MANY_SETS : Std.U8 := 17#u8
+
 /-- [ldb_probe::spec::E_TOO_MANY_WHEN]
-    Source: 'core/ldb-probe/src/spec.rs', lines 136:0-136:34
+    Source: 'core/ldb-probe/src/spec.rs', lines 143:0-143:34
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.E_TOO_MANY_WHEN : Std.U8 := 7#u8
 
 /-- [ldb_probe::spec::E_UNKNOWN]
-    Source: 'core/ldb-probe/src/spec.rs', lines 128:0-128:28
+    Source: 'core/ldb-probe/src/spec.rs', lines 135:0-135:28
     Visibility: public -/
 @[global_simps, irreducible] def ldb_probe.spec.E_UNKNOWN : Std.U8 := 3#u8
 
 /-- [ldb_probe::spec::E_UNKNOWN_PROBE]
-    Source: 'core/ldb-probe/src/spec.rs', lines 144:0-144:35
+    Source: 'core/ldb-probe/src/spec.rs', lines 151:0-151:35
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.E_UNKNOWN_PROBE : Std.U8 := 11#u8
 
 /-- [ldb_probe::spec::Error]
-    Source: 'core/ldb-probe/src/spec.rs', lines 117:0-121:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 124:0-128:1
     Visibility: public -/
 structure ldb_probe.spec.Error where
   kind : Std.U8
@@ -1522,14 +1543,14 @@ structure ldb_probe.spec.Error where
   «end» : Std.U16
 
 /-- [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Error}::clone]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:9-116:14
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:9-123:14
     Visibility: public -/
 def ldb_probe.spec.Error.Insts.CoreCloneClone.clone
   (self : ldb_probe.spec.Error) : Result ldb_probe.spec.Error := do
   ok self
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Error}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:9-116:14 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:9-123:14 -/
 @[reducible]
 def ldb_probe.spec.Error.Insts.CoreCloneClone : core.clone.Clone
   ldb_probe.spec.Error := {
@@ -1537,7 +1558,7 @@ def ldb_probe.spec.Error.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [ldb_probe::spec::{impl core::cmp::PartialEq<ldb_probe::spec::Error> for ldb_probe::spec::Error}::eq]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:29-116:38
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:29-123:38
     Visibility: public -/
 def ldb_probe.spec.Error.Insts.CoreCmpPartialEqError.eq
   (self : ldb_probe.spec.Error) (other : ldb_probe.spec.Error) :
@@ -1550,7 +1571,7 @@ def ldb_probe.spec.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::cmp::PartialEq<ldb_probe::spec::Error> for ldb_probe::spec::Error}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:29-116:38 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:29-123:38 -/
 @[reducible]
 def ldb_probe.spec.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   ldb_probe.spec.Error ldb_probe.spec.Error := {
@@ -1558,7 +1579,7 @@ def ldb_probe.spec.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::cmp::Eq for ldb_probe::spec::Error}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:40-116:42 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:40-123:42 -/
 @[reducible]
 def ldb_probe.spec.Error.Insts.CoreCmpEq : core.cmp.Eq ldb_probe.spec.Error
   := {
@@ -1566,7 +1587,7 @@ def ldb_probe.spec.Error.Insts.CoreCmpEq : core.cmp.Eq ldb_probe.spec.Error
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::Copy for ldb_probe::spec::Error}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:16-116:20 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:16-123:20 -/
 @[reducible]
 def ldb_probe.spec.Error.Insts.CoreMarkerCopy : core.marker.Copy
   ldb_probe.spec.Error := {
@@ -1574,32 +1595,32 @@ def ldb_probe.spec.Error.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::StructuralPartialEq for ldb_probe::spec::Error}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 116:29-116:38 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 123:29-123:38 -/
 @[reducible]
 def ldb_probe.spec.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ldb_probe.spec.Error := {
 }
 
 /-- [ldb_probe::spec::MAX_REFS]
-    Source: 'core/ldb-probe/src/spec.rs', lines 176:0-176:26 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 186:0-186:26 -/
 @[global_simps, irreducible] def ldb_probe.spec.MAX_REFS : Std.Usize := 8#usize
 
 /-- [ldb_probe::spec::Span]
-    Source: 'core/ldb-probe/src/spec.rs', lines 31:0-34:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 35:0-38:1
     Visibility: public -/
 structure ldb_probe.spec.Span where
   start : Std.U16
   «end» : Std.U16
 
 /-- [ldb_probe::spec::NO_SPAN]
-    Source: 'core/ldb-probe/src/spec.rs', lines 36:0-36:52
+    Source: 'core/ldb-probe/src/spec.rs', lines 40:0-40:52
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.NO_SPAN : ldb_probe.spec.Span :=
   { start := 0#u16, «end» := 0#u16 }
 
 /-- [ldb_probe::spec::ProbeSpec]
-    Source: 'core/ldb-probe/src/spec.rs', lines 60:0-80:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 64:0-87:1
     Visibility: public -/
 structure ldb_probe.spec.ProbeSpec where
   kind : Std.U8
@@ -1609,16 +1630,19 @@ structure ldb_probe.spec.ProbeSpec where
   cond : ldb_probe.spec.Span
   caps : Array ldb_probe.spec.Span 6#usize
   ncaps : Std.Usize
+  sets : Array ldb_probe.spec.Span 4#usize
+  nsets : Std.Usize
   depth : Std.U8
   limit : Std.U64
   stmt : ldb_probe.spec.Span
 
 /-- [ldb_probe::spec::EMPTY_PROBE]
-    Source: 'core/ldb-probe/src/spec.rs', lines 82:0-83:158
+    Source: 'core/ldb-probe/src/spec.rs', lines 89:0-90:195
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.EMPTY_PROBE : ldb_probe.spec.ProbeSpec :=
   let a := Array.repeat 6#usize ldb_probe.spec.NO_SPAN
+  let a1 := Array.repeat 4#usize ldb_probe.spec.NO_SPAN
   {
     kind := ldb_probe.LOC_FUNC,
     loc := ldb_probe.spec.NO_SPAN,
@@ -1627,20 +1651,22 @@ def ldb_probe.spec.EMPTY_PROBE : ldb_probe.spec.ProbeSpec :=
     cond := ldb_probe.spec.NO_SPAN,
     caps := a,
     ncaps := 0#usize,
+    sets := a1,
+    nsets := 0#usize,
     depth := 0#u8,
     limit := 0#u64,
     stmt := ldb_probe.spec.NO_SPAN
   }
 
 /-- [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::ProbeSpec}::clone]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 59:9-59:14
+    Source: 'core/ldb-probe/src/spec.rs', lines 63:9-63:14
     Visibility: public -/
 def ldb_probe.spec.ProbeSpec.Insts.CoreCloneClone.clone
   (self : ldb_probe.spec.ProbeSpec) : Result ldb_probe.spec.ProbeSpec := do
   ok self
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::ProbeSpec}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 59:9-59:14 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 63:9-63:14 -/
 @[reducible]
 def ldb_probe.spec.ProbeSpec.Insts.CoreCloneClone : core.clone.Clone
   ldb_probe.spec.ProbeSpec := {
@@ -1648,7 +1674,7 @@ def ldb_probe.spec.ProbeSpec.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::Copy for ldb_probe::spec::ProbeSpec}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 59:16-59:20 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 63:16-63:20 -/
 @[reducible]
 def ldb_probe.spec.ProbeSpec.Insts.CoreMarkerCopy : core.marker.Copy
   ldb_probe.spec.ProbeSpec := {
@@ -1656,14 +1682,14 @@ def ldb_probe.spec.ProbeSpec.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Span}::clone]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:9-30:14
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:9-34:14
     Visibility: public -/
 def ldb_probe.spec.Span.Insts.CoreCloneClone.clone
   (self : ldb_probe.spec.Span) : Result ldb_probe.spec.Span := do
   ok self
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Span}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:9-30:14 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:9-34:14 -/
 @[reducible]
 def ldb_probe.spec.Span.Insts.CoreCloneClone : core.clone.Clone
   ldb_probe.spec.Span := {
@@ -1671,7 +1697,7 @@ def ldb_probe.spec.Span.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [ldb_probe::spec::{impl core::cmp::PartialEq<ldb_probe::spec::Span> for ldb_probe::spec::Span}::eq]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:29-30:38
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:29-34:38
     Visibility: public -/
 def ldb_probe.spec.Span.Insts.CoreCmpPartialEqSpan.eq
   (self : ldb_probe.spec.Span) (other : ldb_probe.spec.Span) :
@@ -1682,7 +1708,7 @@ def ldb_probe.spec.Span.Insts.CoreCmpPartialEqSpan.eq
   else ok false
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::cmp::PartialEq<ldb_probe::spec::Span> for ldb_probe::spec::Span}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:29-30:38 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:29-34:38 -/
 @[reducible]
 def ldb_probe.spec.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq
   ldb_probe.spec.Span ldb_probe.spec.Span := {
@@ -1690,14 +1716,14 @@ def ldb_probe.spec.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::cmp::Eq for ldb_probe::spec::Span}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:40-30:42 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:40-34:42 -/
 @[reducible]
 def ldb_probe.spec.Span.Insts.CoreCmpEq : core.cmp.Eq ldb_probe.spec.Span := {
   partialEqInst := ldb_probe.spec.Span.Insts.CoreCmpPartialEqSpan
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::Copy for ldb_probe::spec::Span}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:16-30:20 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:16-34:20 -/
 @[reducible]
 def ldb_probe.spec.Span.Insts.CoreMarkerCopy : core.marker.Copy
   ldb_probe.spec.Span := {
@@ -1705,14 +1731,14 @@ def ldb_probe.spec.Span.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::StructuralPartialEq for ldb_probe::spec::Span}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 30:29-30:38 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 34:29-34:38 -/
 @[reducible]
 def ldb_probe.spec.Span.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ldb_probe.spec.Span := {
 }
 
 /-- [ldb_probe::spec::Spec]
-    Source: 'core/ldb-probe/src/spec.rs', lines 87:0-102:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 94:0-109:1
     Visibility: public -/
 structure ldb_probe.spec.Spec where
   probes : Array ldb_probe.spec.ProbeSpec 8#usize
@@ -1725,7 +1751,7 @@ structure ldb_probe.spec.Spec where
   run_on : Bool
 
 /-- [ldb_probe::spec::EMPTY_SPEC]
-    Source: 'core/ldb-probe/src/spec.rs', lines 104:0-113:2
+    Source: 'core/ldb-probe/src/spec.rs', lines 111:0-120:2
     Visibility: public -/
 @[global_simps, irreducible]
 def ldb_probe.spec.EMPTY_SPEC : ldb_probe.spec.Spec :=
@@ -1745,7 +1771,7 @@ def ldb_probe.spec.EMPTY_SPEC : ldb_probe.spec.Spec :=
   }
 
 /-- [ldb_probe::spec::Parser]
-    Source: 'core/ldb-probe/src/spec.rs', lines 179:0-187:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 189:0-197:1 -/
 structure ldb_probe.spec.Parser where
   spec : ldb_probe.spec.Spec
   cur : Std.Usize
@@ -1755,7 +1781,7 @@ structure ldb_probe.spec.Parser where
   when_refs : Array ldb_probe.spec.Span 4#usize
 
 /-- [ldb_probe::spec::EMPTY_PARSER]
-    Source: 'core/ldb-probe/src/spec.rs', lines 189:0-189:156 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 199:0-199:156 -/
 @[global_simps, irreducible]
 def ldb_probe.spec.EMPTY_PARSER : ldb_probe.spec.Parser :=
   let a := Array.repeat 8#usize ldb_probe.spec.NO_SPAN
@@ -1771,14 +1797,14 @@ def ldb_probe.spec.EMPTY_PARSER : ldb_probe.spec.Parser :=
   }
 
 /-- [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Parser}::clone]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 178:9-178:14
+    Source: 'core/ldb-probe/src/spec.rs', lines 188:9-188:14
     Visibility: public -/
 def ldb_probe.spec.Parser.Insts.CoreCloneClone.clone
   (self : ldb_probe.spec.Parser) : Result ldb_probe.spec.Parser := do
   ok self
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Parser}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 178:9-178:14 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 188:9-188:14 -/
 @[reducible]
 def ldb_probe.spec.Parser.Insts.CoreCloneClone : core.clone.Clone
   ldb_probe.spec.Parser := {
@@ -1786,7 +1812,7 @@ def ldb_probe.spec.Parser.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::Copy for ldb_probe::spec::Parser}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 178:16-178:20 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 188:16-188:20 -/
 @[reducible]
 def ldb_probe.spec.Parser.Insts.CoreMarkerCopy : core.marker.Copy
   ldb_probe.spec.Parser := {
@@ -1794,14 +1820,14 @@ def ldb_probe.spec.Parser.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Spec}::clone]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 86:9-86:14
+    Source: 'core/ldb-probe/src/spec.rs', lines 93:9-93:14
     Visibility: public -/
 def ldb_probe.spec.Spec.Insts.CoreCloneClone.clone
   (self : ldb_probe.spec.Spec) : Result ldb_probe.spec.Spec := do
   ok self
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::clone::Clone for ldb_probe::spec::Spec}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 86:9-86:14 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 93:9-93:14 -/
 @[reducible]
 def ldb_probe.spec.Spec.Insts.CoreCloneClone : core.clone.Clone
   ldb_probe.spec.Spec := {
@@ -1809,7 +1835,7 @@ def ldb_probe.spec.Spec.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [ldb_probe::spec::{impl core::marker::Copy for ldb_probe::spec::Spec}]
-    Source: 'core/ldb-probe/src/spec.rs', lines 86:16-86:20 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 93:16-93:20 -/
 @[reducible]
 def ldb_probe.spec.Spec.Insts.CoreMarkerCopy : core.marker.Copy
   ldb_probe.spec.Spec := {
@@ -1817,7 +1843,7 @@ def ldb_probe.spec.Spec.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [ldb_probe::spec::bytes]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 39:0-47:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 43:0-51:1
     Visibility: public -/
 def ldb_probe.spec.bytes
   (t : Slice Std.U8) (s : ldb_probe.spec.Span) : Result (Slice Std.U8) := do
@@ -1834,7 +1860,7 @@ def ldb_probe.spec.bytes
   else ok (Array.to_slice (Std.Array.empty Std.U8))
 
 /-- [ldb_probe::spec::err]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 156:0-158:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 165:0-167:1 -/
 def ldb_probe.spec.err
   (kind : Std.U8) (a : Std.Usize) (b : Std.Usize) :
   Result ldb_probe.spec.Error
@@ -1844,7 +1870,7 @@ def ldb_probe.spec.err
   ok { kind, start := i, «end» := i1 }
 
 /-- [ldb_probe::spec::current]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 499:0-504:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 511:0-516:1 -/
 def ldb_probe.spec.current
   (p : ldb_probe.spec.Parser) (s : Std.Usize) (b : Std.Usize) :
   Result (core.result.Result Std.Usize ldb_probe.spec.Error)
@@ -1862,14 +1888,14 @@ def ldb_probe.spec.current
          ok (core.result.Result.Ok i)
 
 /-- [ldb_probe::spec::is_digit]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 213:0-215:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 223:0-225:1 -/
 def ldb_probe.spec.is_digit (c : Std.U8) : Result Bool := do
   if c >= 48#u8
   then ok (c <= 57#u8)
   else ok false
 
 /-- [ldb_probe::spec::all_digits]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 449:4-456:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 459:4-466:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.all_digits_loop.body
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) :
@@ -1890,7 +1916,7 @@ def ldb_probe.spec.all_digits_loop.body
   else ok (done true)
 
 /-- [ldb_probe::spec::all_digits]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 449:4-456:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 459:4-466:1 -/
 @[rust_loop]
 def ldb_probe.spec.all_digits_loop
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) : Result Bool := do
@@ -1899,7 +1925,7 @@ def ldb_probe.spec.all_digits_loop
     i
 
 /-- [ldb_probe::spec::all_digits]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 444:0-456:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 454:0-466:1 -/
 def ldb_probe.spec.all_digits
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) : Result Bool := do
   if a >= b
@@ -1907,7 +1933,7 @@ def ldb_probe.spec.all_digits
   else ldb_probe.spec.all_digits_loop text b a
 
 /-- [ldb_probe::spec::is_empty]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 50:0-52:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 54:0-56:1
     Visibility: public -/
 def ldb_probe.spec.is_empty (s : ldb_probe.spec.Span) : Result Bool := do
   ok (s.end <= s.start)
@@ -1986,7 +2012,7 @@ def ldb_probe.engine.plan_of
     }
 
 /-- [ldb_probe::spec::is_space]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 205:0-207:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 215:0-217:1 -/
 def ldb_probe.spec.is_space (c : Std.U8) : Result Bool := do
   if c = 32#u8
   then ok true
@@ -1995,7 +2021,7 @@ def ldb_probe.spec.is_space (c : Std.U8) : Result Bool := do
        else ok (c = 13#u8)
 
 /-- [ldb_probe::spec::is_word]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 209:0-211:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 219:0-221:1 -/
 def ldb_probe.spec.is_word (c : Std.U8) : Result Bool := do
   if c >= 97#u8
   then
@@ -2037,7 +2063,7 @@ def ldb_probe.spec.is_word (c : Std.U8) : Result Bool := do
       else ok (c = 95#u8)
 
 /-- [ldb_probe::spec::last_colon]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 461:4-468:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 471:4-478:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.last_colon_loop.body
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize) :
@@ -2053,7 +2079,7 @@ def ldb_probe.spec.last_colon_loop.body
   else ok (done b)
 
 /-- [ldb_probe::spec::last_colon]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 461:4-468:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 471:4-478:1 -/
 @[rust_loop]
 def ldb_probe.spec.last_colon_loop
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize) :
@@ -2064,7 +2090,7 @@ def ldb_probe.spec.last_colon_loop
     i
 
 /-- [ldb_probe::spec::last_colon]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 459:0-468:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 469:0-478:1 -/
 def ldb_probe.spec.last_colon
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
   Result Std.Usize
@@ -2076,7 +2102,7 @@ def ldb_probe.spec.last_colon
   ldb_probe.spec.last_colon_loop text a b i1
 
 /-- [ldb_probe::spec::line_end]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 269:4-271:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 279:4-281:5 -/
 @[rust_loop_body]
 def ldb_probe.spec.line_end_loop.body
   (text : Slice Std.U8) (i : Std.Usize) :
@@ -2093,7 +2119,7 @@ def ldb_probe.spec.line_end_loop.body
   else ok (done i)
 
 /-- [ldb_probe::spec::line_end]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 269:4-271:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 279:4-281:5 -/
 @[rust_loop]
 def ldb_probe.spec.line_end_loop
   (text : Slice Std.U8) (i : Std.Usize) : Result Std.Usize := do
@@ -2102,14 +2128,14 @@ def ldb_probe.spec.line_end_loop
     i
 
 /-- [ldb_probe::spec::line_end]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 267:0-273:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 277:0-283:1 -/
 @[reducible]
 def ldb_probe.spec.line_end
   (text : Slice Std.U8) (a : Std.Usize) : Result Std.Usize := do
   ldb_probe.spec.line_end_loop text a
 
 /-- [ldb_probe::spec::looks_numbered]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 507:0-513:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 519:0-525:1 -/
 def ldb_probe.spec.looks_numbered
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) : Result Bool := do
   if a < b
@@ -2126,7 +2152,7 @@ def ldb_probe.spec.looks_numbered
   else ok false
 
 /-- [ldb_probe::spec::min_limit]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 723:0-729:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 763:0-769:1 -/
 def ldb_probe.spec.min_limit
   (old : Std.U64) (new : Std.U64) : Result Std.U64 := do
   if old = 0#u64
@@ -2136,7 +2162,7 @@ def ldb_probe.spec.min_limit
        else ok old
 
 /-- [ldb_probe::spec::next_comma]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 317:4-341:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 327:4-351:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.next_comma_loop.body
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) (depth : Std.U32)
@@ -2232,7 +2258,7 @@ def ldb_probe.spec.next_comma_loop.body
   else ok (done b)
 
 /-- [ldb_probe::spec::next_comma]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 317:4-341:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 327:4-351:1 -/
 @[rust_loop]
 def ldb_probe.spec.next_comma_loop
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) (depth : Std.U32)
@@ -2245,7 +2271,7 @@ def ldb_probe.spec.next_comma_loop
     (i, depth, q, esc)
 
 /-- [ldb_probe::spec::next_comma]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 312:0-341:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 322:0-351:1 -/
 @[reducible]
 def ldb_probe.spec.next_comma
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
@@ -2254,7 +2280,7 @@ def ldb_probe.spec.next_comma
   ldb_probe.spec.next_comma_loop text b a 0#u32 0#u8 false
 
 /-- [ldb_probe::spec::number]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 420:4-441:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 430:4-451:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.number_loop.body
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize)
@@ -2309,7 +2335,7 @@ def ldb_probe.spec.number_loop.body
     else ok (done (core.result.Result.Ok v))
 
 /-- [ldb_probe::spec::number]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 420:4-441:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 430:4-451:1 -/
 @[rust_loop]
 def ldb_probe.spec.number_loop
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize)
@@ -2322,7 +2348,7 @@ def ldb_probe.spec.number_loop
     (i, v, digits)
 
 /-- [ldb_probe::spec::number]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 416:0-441:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 426:0-451:1 -/
 @[reducible]
 def ldb_probe.spec.number
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
@@ -2331,7 +2357,7 @@ def ldb_probe.spec.number
   ldb_probe.spec.number_loop text a b a 0#u64 0#u32
 
 /-- [ldb_probe::spec::depth_of]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 684:0-690:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 724:0-730:1 -/
 def ldb_probe.spec.depth_of
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
   Result (core.result.Result Std.U64 ldb_probe.spec.Error)
@@ -2341,7 +2367,7 @@ def ldb_probe.spec.depth_of
   else ok (core.result.Result.Ok 8#u64)
 
 /-- [ldb_probe::spec::bt_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 670:0-681:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 710:0-721:1 -/
 def ldb_probe.spec.bt_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -2391,7 +2417,7 @@ def ldb_probe.spec.bt_stmt
     ok (r1, p)
 
 /-- [ldb_probe::spec::limit_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 692:0-703:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 732:0-743:1 -/
 def ldb_probe.spec.limit_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -2433,7 +2459,7 @@ def ldb_probe.spec.limit_stmt
     ok (r1, p)
 
 /-- [ldb_probe::spec::numbered_ref]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 828:0-835:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 868:0-875:1 -/
 def ldb_probe.spec.numbered_ref
   (text : Slice Std.U8) (n : Std.Usize) (a : Std.Usize) (b : Std.Usize) :
   Result (core.result.Result Std.Usize ldb_probe.spec.Error)
@@ -2462,7 +2488,7 @@ def ldb_probe.spec.numbered_ref
       Std.Usize (core.convert.FromSame ldb_probe.spec.Error) residual
 
 /-- [ldb_probe::spec::or_at]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 344:0-355:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 354:0-365:1 -/
 def ldb_probe.spec.or_at
   (text : Slice Std.U8) (i : Std.Usize) (a : Std.Usize) (b : Std.Usize) :
   Result Bool
@@ -2508,7 +2534,7 @@ def ldb_probe.spec.or_at
         else ok false
 
 /-- [ldb_probe::spec::next_or]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 363:4-387:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 373:4-397:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.next_or_loop.body
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize)
@@ -2605,7 +2631,7 @@ def ldb_probe.spec.next_or_loop.body
   else ok (done b)
 
 /-- [ldb_probe::spec::next_or]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 363:4-387:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 373:4-397:1 -/
 @[rust_loop]
 def ldb_probe.spec.next_or_loop
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (i : Std.Usize)
@@ -2618,7 +2644,7 @@ def ldb_probe.spec.next_or_loop
     (i, depth, q, esc)
 
 /-- [ldb_probe::spec::next_or]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 358:0-387:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 368:0-397:1 -/
 @[reducible]
 def ldb_probe.spec.next_or
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
@@ -2627,13 +2653,13 @@ def ldb_probe.spec.next_or
   ldb_probe.spec.next_or_loop text a b a 0#u32 0#u8 false
 
 /-- [ldb_probe::spec::same]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 217:0-219:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 227:0-229:1 -/
 def ldb_probe.spec.same
   (x : Slice Std.U8) (y : Slice Std.U8) : Result Bool := do
   core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 x y
 
 /-- [ldb_probe::spec::find_name]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 518:4-526:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 530:4-538:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.find_name_loop.body
   (text : Slice Std.U8) (probes : Array ldb_probe.spec.ProbeSpec 8#usize)
@@ -2673,7 +2699,7 @@ def ldb_probe.spec.find_name_loop.body
   else ok (done n)
 
 /-- [ldb_probe::spec::find_name]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 518:4-526:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 530:4-538:1 -/
 @[rust_loop]
 def ldb_probe.spec.find_name_loop
   (text : Slice Std.U8) (probes : Array ldb_probe.spec.ProbeSpec 8#usize)
@@ -2685,7 +2711,7 @@ def ldb_probe.spec.find_name_loop
     i
 
 /-- [ldb_probe::spec::find_name]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 516:0-526:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 528:0-538:1 -/
 @[reducible]
 def ldb_probe.spec.find_name
   (text : Slice Std.U8) (probes : Array ldb_probe.spec.ProbeSpec 8#usize)
@@ -2695,7 +2721,7 @@ def ldb_probe.spec.find_name
   ldb_probe.spec.find_name_loop text probes n a b 0#usize
 
 /-- [ldb_probe::spec::kw]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 222:0-228:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 232:0-238:1 -/
 def ldb_probe.spec.kw
   (text : Slice Std.U8) (a : Std.Usize) (e : Std.Usize) (k : Slice Std.U8) :
   Result Bool
@@ -2714,7 +2740,7 @@ def ldb_probe.spec.kw
   else ok false
 
 /-- [ldb_probe::spec::probe_ref]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 815:0-825:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 855:0-865:1 -/
 def ldb_probe.spec.probe_ref
   (text : Slice Std.U8) (spec : ldb_probe.spec.Spec) (a : Std.Usize)
   (b : Std.Usize) :
@@ -2736,7 +2762,7 @@ def ldb_probe.spec.probe_ref
       ok (core.result.Result.Err e)
 
 /-- [ldb_probe::spec::resolve_refs]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 839:4-848:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 879:4-888:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.resolve_refs_loop.body
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize) :
@@ -2781,7 +2807,7 @@ def ldb_probe.spec.resolve_refs_loop.body
       p.nrefs, p.when_refs))
 
 /-- [ldb_probe::spec::resolve_refs]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 839:4-848:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 879:4-888:1 -/
 @[rust_loop]
 def ldb_probe.spec.resolve_refs_loop
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize) :
@@ -2794,7 +2820,7 @@ def ldb_probe.spec.resolve_refs_loop
     (p, i)
 
 /-- [ldb_probe::spec::resolve_refs]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 837:0-848:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 877:0-888:1 -/
 def ldb_probe.spec.resolve_refs
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) :
   Result ((core.result.Result Unit ldb_probe.spec.Error) ×
@@ -2807,7 +2833,7 @@ def ldb_probe.spec.resolve_refs
     })
 
 /-- [ldb_probe::spec::resolve_when]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 852:4-861:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 892:4-901:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.resolve_when_loop.body
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize) :
@@ -2856,7 +2882,7 @@ def ldb_probe.spec.resolve_when_loop.body
       p.spec.run_on, p.cur, p.refs, p.ref_n, p.nrefs, p.when_refs))
 
 /-- [ldb_probe::spec::resolve_when]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 852:4-861:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 892:4-901:1 -/
 @[rust_loop]
 def ldb_probe.spec.resolve_when_loop
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize) :
@@ -2872,7 +2898,7 @@ def ldb_probe.spec.resolve_when_loop
     (p, i)
 
 /-- [ldb_probe::spec::resolve_when]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 850:0-861:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 890:0-901:1 -/
 def ldb_probe.spec.resolve_when
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) :
   Result ((core.result.Result Unit ldb_probe.spec.Error) ×
@@ -2901,7 +2927,7 @@ def ldb_probe.spec.resolve_when
     })
 
 /-- [ldb_probe::spec::skip_ws]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 233:4-235:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 243:4-245:5 -/
 @[rust_loop_body]
 def ldb_probe.spec.skip_ws_loop.body
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) :
@@ -2922,7 +2948,7 @@ def ldb_probe.spec.skip_ws_loop.body
   else ok (done i)
 
 /-- [ldb_probe::spec::skip_ws]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 233:4-235:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 243:4-245:5 -/
 @[rust_loop]
 def ldb_probe.spec.skip_ws_loop
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) :
@@ -2933,7 +2959,7 @@ def ldb_probe.spec.skip_ws_loop
     i
 
 /-- [ldb_probe::spec::skip_ws]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 231:0-237:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 241:0-247:1 -/
 @[reducible]
 def ldb_probe.spec.skip_ws
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
@@ -2942,7 +2968,7 @@ def ldb_probe.spec.skip_ws
   ldb_probe.spec.skip_ws_loop text b a
 
 /-- [ldb_probe::spec::span]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 54:0-56:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 58:0-60:1 -/
 def ldb_probe.spec.span
   (a : Std.Usize) (b : Std.Usize) : Result ldb_probe.spec.Span := do
   let i ← lift (UScalar.cast .U16 a)
@@ -2950,7 +2976,7 @@ def ldb_probe.spec.span
   ok { start := i, «end» := i1 }
 
 /-- [ldb_probe::spec::cond_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 621:0-632:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 661:0-672:1 -/
 def ldb_probe.spec.cond_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -2985,7 +3011,7 @@ def ldb_probe.spec.cond_stmt
     ok (r1, p)
 
 /-- [ldb_probe::spec::named_loc]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 585:0-590:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 599:0-604:1 -/
 def ldb_probe.spec.named_loc
   (kind : Std.U8) (a : Std.Usize) (b : Std.Usize) :
   Result ldb_probe.spec.ProbeSpec
@@ -2994,7 +3020,7 @@ def ldb_probe.spec.named_loc
   ok { ldb_probe.spec.EMPTY_PROBE with kind, loc := s }
 
 /-- [ldb_probe::spec::addr_loc]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 593:0-599:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 607:0-613:1 -/
 def ldb_probe.spec.addr_loc
   (text : Slice Std.U8) (a : Std.Usize) (le : Std.Usize) (s : Std.Usize)
   (b : Std.Usize) :
@@ -3011,7 +3037,7 @@ def ldb_probe.spec.addr_loc
     ok (core.result.Result.Ok ps)
 
 /-- [ldb_probe::spec::line_loc]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 611:0-619:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 625:0-633:1 -/
 def ldb_probe.spec.line_loc
   (text : Slice Std.U8) (a : Std.Usize) (c : Std.Usize) (le : Std.Usize) :
   Result (core.result.Result ldb_probe.spec.ProbeSpec ldb_probe.spec.Error)
@@ -3041,7 +3067,7 @@ def ldb_probe.spec.line_loc
       residual
 
 /-- [ldb_probe::spec::code_loc]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 602:0-609:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 616:0-623:1 -/
 def ldb_probe.spec.code_loc
   (text : Slice Std.U8) (a : Std.Usize) (le : Std.Usize) :
   Result (core.result.Result ldb_probe.spec.ProbeSpec ldb_probe.spec.Error)
@@ -3072,8 +3098,45 @@ def ldb_probe.spec.code_loc
     let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_FUNC a le
     ok (core.result.Result.Ok ps)
 
+/-- [ldb_probe::spec::set_stmt]:
+    Source: 'core/ldb-probe/src/spec.rs', lines 636:0-648:1 -/
+def ldb_probe.spec.set_stmt
+  (p : ldb_probe.spec.Parser) (a : Std.Usize) (b : Std.Usize) (s : Std.Usize) :
+  Result ((core.result.Result Unit ldb_probe.spec.Error) ×
+    ldb_probe.spec.Parser)
+  := do
+  let r ← ldb_probe.spec.current p s b
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if a >= b
+    then
+      let e ← ldb_probe.spec.err ldb_probe.spec.E_NO_EXPR s b
+      ok (core.result.Result.Err e, p)
+    else
+      let ps ← Array.index_usize p.spec.probes val
+      if ps.nsets >= ldb_probe.MAX_SETS
+      then
+        let e ← ldb_probe.spec.err ldb_probe.spec.E_TOO_MANY_SETS s b
+        ok (core.result.Result.Err e, p)
+      else
+        let s1 ← ldb_probe.spec.span a b
+        let (ps1, index_mut_back) ← Array.index_mut_usize p.spec.probes val
+        let a1 ← Array.update ps1.sets ps.nsets s1
+        let i ← ps.nsets + 1#usize
+        let a2 := index_mut_back { ps1 with sets := a1 }
+        let (ps2, index_mut_back1) ← Array.index_mut_usize a2 val
+        let a3 := index_mut_back1 { ps2 with nsets := i }
+        ok (core.result.Result.Ok (),
+          { p with spec := { p.spec with probes := a3 } })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ldb_probe.spec.Error) residual
+    ok (r1, p)
+
 /-- [ldb_probe::spec::stmt_end]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 282:4-309:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 292:4-319:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.stmt_end_loop.body
   (text : Slice Std.U8) («from» : Std.Usize) (i : Std.Usize) (q : Std.U8)
@@ -3142,7 +3205,7 @@ def ldb_probe.spec.stmt_end_loop.body
     else ok (done (core.result.Result.Ok i))
 
 /-- [ldb_probe::spec::stmt_end]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 282:4-309:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 292:4-319:1 -/
 @[rust_loop]
 def ldb_probe.spec.stmt_end_loop
   (text : Slice Std.U8) («from» : Std.Usize) (i : Std.Usize) (q : Std.U8)
@@ -3155,7 +3218,7 @@ def ldb_probe.spec.stmt_end_loop
     (i, q, esc, qstart)
 
 /-- [ldb_probe::spec::stmt_end]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 277:0-309:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 287:0-319:1 -/
 @[reducible]
 def ldb_probe.spec.stmt_end
   (text : Slice Std.U8) («from» : Std.Usize) :
@@ -3164,7 +3227,7 @@ def ldb_probe.spec.stmt_end
   ldb_probe.spec.stmt_end_loop text «from» «from» 0#u8 false «from»
 
 /-- [ldb_probe::spec::trim_end]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 242:4-244:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 252:4-254:5 -/
 @[rust_loop_body]
 def ldb_probe.spec.trim_end_loop.body
   (text : Slice Std.U8) (a : Std.Usize) (i : Std.Usize) :
@@ -3181,7 +3244,7 @@ def ldb_probe.spec.trim_end_loop.body
   else ok (done i)
 
 /-- [ldb_probe::spec::trim_end]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 242:4-244:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 252:4-254:5 -/
 @[rust_loop]
 def ldb_probe.spec.trim_end_loop
   (text : Slice Std.U8) (a : Std.Usize) (i : Std.Usize) :
@@ -3192,7 +3255,7 @@ def ldb_probe.spec.trim_end_loop
     i
 
 /-- [ldb_probe::spec::trim_end]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 240:0-246:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 250:0-256:1 -/
 def ldb_probe.spec.trim_end
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
   Result Std.Usize
@@ -3204,7 +3267,7 @@ def ldb_probe.spec.trim_end
   ldb_probe.spec.trim_end_loop text a i1
 
 /-- [ldb_probe::spec::add_capture]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 652:0-668:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 692:0-708:1 -/
 def ldb_probe.spec.add_capture
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize)
   (a : Std.Usize) (b : Std.Usize) :
@@ -3240,7 +3303,7 @@ def ldb_probe.spec.add_capture
           { p with spec := { p.spec with probes := a3 } })
 
 /-- [ldb_probe::spec::capture_list]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 644:4-650:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 684:4-690:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.capture_list_loop.body
   (text : Slice Std.U8) (i : Std.Usize) (b : Std.Usize)
@@ -3265,7 +3328,7 @@ def ldb_probe.spec.capture_list_loop.body
   else ok (done (core.result.Result.Ok (), p))
 
 /-- [ldb_probe::spec::capture_list]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 644:4-650:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 684:4-690:1 -/
 @[rust_loop]
 def ldb_probe.spec.capture_list_loop
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize)
@@ -3278,7 +3341,7 @@ def ldb_probe.spec.capture_list_loop
     (p, «at»)
 
 /-- [ldb_probe::spec::capture_list]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 642:0-650:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 682:0-690:1 -/
 @[reducible]
 def ldb_probe.spec.capture_list
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (i : Std.Usize)
@@ -3289,7 +3352,7 @@ def ldb_probe.spec.capture_list
   ldb_probe.spec.capture_list_loop text p i b a
 
 /-- [ldb_probe::spec::capture_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 634:0-640:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 674:0-680:1 -/
 def ldb_probe.spec.capture_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -3311,8 +3374,87 @@ def ldb_probe.spec.capture_stmt
         Unit (core.convert.FromSame ldb_probe.spec.Error) residual
     ok (r1, p)
 
+/-- [ldb_probe::spec::watch_defaults]: loop body 0:
+    Source: 'core/ldb-probe/src/spec.rs', lines 653:4-658:5 -/
+@[rust_loop_body]
+def ldb_probe.spec.watch_defaults_loop.body
+  (p : ldb_probe.spec.Parser) (i : Std.Usize) :
+  Result (ControlFlow (ldb_probe.spec.Parser × Std.Usize) ((Array
+    ldb_probe.spec.ProbeSpec 8#usize) × Std.Usize × Std.U64 × (Array Std.U64
+    8#usize) × (Array ldb_probe.spec.Span 4#usize) × (Array Std.U8 4#usize)
+    × Std.Usize × Bool × Std.Usize × (Array ldb_probe.spec.Span 8#usize) ×
+    (Array Std.U64 8#usize) × Std.Usize × (Array ldb_probe.spec.Span
+    4#usize)))
+  := do
+  if i < p.spec.n
+  then
+    if i < ldb_probe.MAX_PROBES
+    then
+      let ps ← Array.index_usize p.spec.probes i
+      if ps.kind = ldb_probe.LOC_WATCH
+      then
+        if ps.depth = 0#u8
+        then
+          let (ps1, index_mut_back) ← Array.index_mut_usize p.spec.probes i
+          let i1 ← i + 1#usize
+          let a := index_mut_back { ps1 with depth := ldb_probe.WATCH_DEPTH }
+          ok (cont ({ p with spec := { p.spec with probes := a } }, i1))
+        else let i1 ← i + 1#usize
+             ok (cont (p, i1))
+      else let i1 ← i + 1#usize
+           ok (cont (p, i1))
+    else
+      ok (done (p.spec.probes, p.spec.n, p.spec.after, p.spec.after_of,
+        p.spec.when, p.spec.when_at, p.spec.nwhen, p.spec.run_on, p.cur,
+        p.refs, p.ref_n, p.nrefs, p.when_refs))
+  else
+    ok (done (p.spec.probes, p.spec.n, p.spec.after, p.spec.after_of,
+      p.spec.when, p.spec.when_at, p.spec.nwhen, p.spec.run_on, p.cur, 
+      p.refs, p.ref_n, p.nrefs, p.when_refs))
+
+/-- [ldb_probe::spec::watch_defaults]: loop 0:
+    Source: 'core/ldb-probe/src/spec.rs', lines 653:4-658:5 -/
+@[rust_loop]
+def ldb_probe.spec.watch_defaults_loop
+  (p : ldb_probe.spec.Parser) (i : Std.Usize) :
+  Result ((Array ldb_probe.spec.ProbeSpec 8#usize) × Std.Usize × Std.U64 ×
+    (Array Std.U64 8#usize) × (Array ldb_probe.spec.Span 4#usize) × (Array
+    Std.U8 4#usize) × Std.Usize × Bool × Std.Usize × (Array
+    ldb_probe.spec.Span 8#usize) × (Array Std.U64 8#usize) × Std.Usize ×
+    (Array ldb_probe.spec.Span 4#usize))
+  := do
+  loop
+    (fun (p1, i1) => ldb_probe.spec.watch_defaults_loop.body p1 i1)
+    (p, i)
+
+/-- [ldb_probe::spec::watch_defaults]:
+    Source: 'core/ldb-probe/src/spec.rs', lines 651:0-659:1 -/
+def ldb_probe.spec.watch_defaults
+  (p : ldb_probe.spec.Parser) : Result ldb_probe.spec.Parser := do
+  let (a, i, i1, a1, a2, a3, i2, b, i3, a4, a5, i4, a6) ←
+    ldb_probe.spec.watch_defaults_loop p 0#usize
+  ok
+    {
+      spec :=
+        {
+          probes := a,
+          n := i,
+          after := i1,
+          after_of := a1,
+          when := a2,
+          when_at := a3,
+          nwhen := i2,
+          run_on := b
+        },
+      cur := i3,
+      refs := a4,
+      ref_n := a5,
+      nrefs := i4,
+      when_refs := a6
+    }
+
 /-- [ldb_probe::spec::word_end]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 251:4-253:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 261:4-263:5 -/
 @[rust_loop_body]
 def ldb_probe.spec.word_end_loop.body
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) :
@@ -3333,7 +3475,7 @@ def ldb_probe.spec.word_end_loop.body
   else ok (done i)
 
 /-- [ldb_probe::spec::word_end]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 251:4-253:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 261:4-263:5 -/
 @[rust_loop]
 def ldb_probe.spec.word_end_loop
   (text : Slice Std.U8) (b : Std.Usize) (i : Std.Usize) :
@@ -3344,7 +3486,7 @@ def ldb_probe.spec.word_end_loop
     i
 
 /-- [ldb_probe::spec::word_end]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 249:0-255:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 259:0-265:1 -/
 @[reducible]
 def ldb_probe.spec.word_end
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) :
@@ -3353,7 +3495,7 @@ def ldb_probe.spec.word_end
   ldb_probe.spec.word_end_loop text b a
 
 /-- [ldb_probe::spec::probe_loc]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 570:0-583:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 582:0-597:1 -/
 def ldb_probe.spec.probe_loc
   (text : Slice Std.U8) (a : Std.Usize) (le : Std.Usize) (s : Std.Usize)
   (b : Std.Usize) :
@@ -3397,8 +3539,34 @@ def ldb_probe.spec.probe_loc
               let i2 ← ldb_probe.spec.skip_ws text kind_word le
               let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_SIGNAL i2 le
               ok (core.result.Result.Ok ps)
+            else
+              let s3 ←
+                lift (Array.to_slice
+                  (Array.make 5#usize [ 119#u8, 97#u8, 116#u8, 99#u8, 104#u8 ]))
+              let b3 ← ldb_probe.spec.kw text a kind_word s3
+              if b3
+              then
+                if kind_word < le
+                then
+                  let i2 ← ldb_probe.spec.skip_ws text kind_word le
+                  let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_WATCH i2 le
+                  ok (core.result.Result.Ok ps)
+                else ldb_probe.spec.code_loc text a le
+              else ldb_probe.spec.code_loc text a le
+          else
+            let s3 ←
+              lift (Array.to_slice
+                (Array.make 5#usize [ 119#u8, 97#u8, 116#u8, 99#u8, 104#u8 ]))
+            let b3 ← ldb_probe.spec.kw text a kind_word s3
+            if b3
+            then
+              if kind_word < le
+              then
+                let i2 ← ldb_probe.spec.skip_ws text kind_word le
+                let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_WATCH i2 le
+                ok (core.result.Result.Ok ps)
+              else ldb_probe.spec.code_loc text a le
             else ldb_probe.spec.code_loc text a le
-          else ldb_probe.spec.code_loc text a le
       else
         let s2 ←
           lift (Array.to_slice
@@ -3413,11 +3581,37 @@ def ldb_probe.spec.probe_loc
             let i2 ← ldb_probe.spec.skip_ws text kind_word le
             let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_SIGNAL i2 le
             ok (core.result.Result.Ok ps)
+          else
+            let s3 ←
+              lift (Array.to_slice
+                (Array.make 5#usize [ 119#u8, 97#u8, 116#u8, 99#u8, 104#u8 ]))
+            let b3 ← ldb_probe.spec.kw text a kind_word s3
+            if b3
+            then
+              if kind_word < le
+              then
+                let i2 ← ldb_probe.spec.skip_ws text kind_word le
+                let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_WATCH i2 le
+                ok (core.result.Result.Ok ps)
+              else ldb_probe.spec.code_loc text a le
+            else ldb_probe.spec.code_loc text a le
+        else
+          let s3 ←
+            lift (Array.to_slice
+              (Array.make 5#usize [ 119#u8, 97#u8, 116#u8, 99#u8, 104#u8 ]))
+          let b3 ← ldb_probe.spec.kw text a kind_word s3
+          if b3
+          then
+            if kind_word < le
+            then
+              let i2 ← ldb_probe.spec.skip_ws text kind_word le
+              let ps ← ldb_probe.spec.named_loc ldb_probe.LOC_WATCH i2 le
+              ok (core.result.Result.Ok ps)
+            else ldb_probe.spec.code_loc text a le
           else ldb_probe.spec.code_loc text a le
-        else ldb_probe.spec.code_loc text a le
 
 /-- [ldb_probe::spec::probe_name]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 553:0-567:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 565:0-579:1 -/
 def ldb_probe.spec.probe_name
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (x : Std.Usize)
   (b : Std.Usize) :
@@ -3459,7 +3653,7 @@ def ldb_probe.spec.probe_name
                ok (core.result.Result.Ok s)
 
 /-- [ldb_probe::spec::stop_after]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 760:0-789:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 800:0-829:1 -/
 def ldb_probe.spec.stop_after
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) :
@@ -3539,7 +3733,7 @@ def ldb_probe.spec.stop_after
     ok (r1, p)
 
 /-- [ldb_probe::spec::word_start]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 260:4-262:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 270:4-272:5 -/
 @[rust_loop_body]
 def ldb_probe.spec.word_start_loop.body
   (text : Slice Std.U8) (a : Std.Usize) (i : Std.Usize) :
@@ -3556,7 +3750,7 @@ def ldb_probe.spec.word_start_loop.body
   else ok (done i)
 
 /-- [ldb_probe::spec::word_start]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 260:4-262:5 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 270:4-272:5 -/
 @[rust_loop]
 def ldb_probe.spec.word_start_loop
   (text : Slice Std.U8) (a : Std.Usize) (i : Std.Usize) :
@@ -3567,7 +3761,7 @@ def ldb_probe.spec.word_start_loop
     i
 
 /-- [ldb_probe::spec::word_start]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 258:0-264:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 268:0-274:1 -/
 def ldb_probe.spec.word_start
   (text : Slice Std.U8) (a : Std.Usize) (e : Std.Usize) :
   Result Std.Usize
@@ -3579,7 +3773,7 @@ def ldb_probe.spec.word_start
   ldb_probe.spec.word_start_loop text a i1
 
 /-- [ldb_probe::spec::tail_word]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 390:0-413:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 400:0-423:1 -/
 def ldb_probe.spec.tail_word
   (text : Slice Std.U8) (a : Std.Usize) (b : Std.Usize) (k : Slice Std.U8) :
   Result Std.Usize
@@ -3620,7 +3814,7 @@ def ldb_probe.spec.tail_word
       else ok b
 
 /-- [ldb_probe::spec::probe_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 528:0-550:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 540:0-562:1 -/
 def ldb_probe.spec.probe_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a0 : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -3676,7 +3870,7 @@ def ldb_probe.spec.probe_stmt
         ok (r1, p)
 
 /-- [ldb_probe::spec::stop_when]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 792:0-812:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 832:0-852:1 -/
 def ldb_probe.spec.stop_when
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) (s : Std.Usize) :
@@ -3719,7 +3913,7 @@ def ldb_probe.spec.stop_when
         })
 
 /-- [ldb_probe::spec::stop_part]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 731:0-757:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 771:0-797:1 -/
 def ldb_probe.spec.stop_part
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a0 : Std.Usize)
   (b0 : Std.Usize) :
@@ -3884,7 +4078,7 @@ def ldb_probe.spec.stop_part
               ok (core.result.Result.Err e, p)
 
 /-- [ldb_probe::spec::stop_parts]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 714:4-720:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 754:4-760:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.stop_parts_loop.body
   (text : Slice Std.U8) (b : Std.Usize) (p : ldb_probe.spec.Parser)
@@ -3909,7 +4103,7 @@ def ldb_probe.spec.stop_parts_loop.body
   else ok (done (core.result.Result.Ok (), p))
 
 /-- [ldb_probe::spec::stop_parts]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 714:4-720:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 754:4-760:1 -/
 @[rust_loop]
 def ldb_probe.spec.stop_parts_loop
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (b : Std.Usize)
@@ -3922,7 +4116,7 @@ def ldb_probe.spec.stop_parts_loop
     (p, «at»)
 
 /-- [ldb_probe::spec::stop_parts]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 712:0-720:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 752:0-760:1 -/
 @[reducible]
 def ldb_probe.spec.stop_parts
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
@@ -3933,7 +4127,7 @@ def ldb_probe.spec.stop_parts
   ldb_probe.spec.stop_parts_loop text p b a
 
 /-- [ldb_probe::spec::stop_stmt]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 705:0-710:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 745:0-750:1 -/
 def ldb_probe.spec.stop_stmt
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (a : Std.Usize)
   (b : Std.Usize) :
@@ -3947,7 +4141,7 @@ def ldb_probe.spec.stop_stmt
   else ldb_probe.spec.stop_parts text p a b
 
 /-- [ldb_probe::spec::statement]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 473:0-496:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 483:0-508:1 -/
 def ldb_probe.spec.statement
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) («from» : Std.Usize)
   («to» : Std.Usize) :
@@ -4016,19 +4210,27 @@ def ldb_probe.spec.statement
                 else
                   let s7 ←
                     lift (Array.to_slice
-                      (Array.make 4#usize [ 115#u8, 116#u8, 111#u8, 112#u8 ]))
+                      (Array.make 3#usize [ 115#u8, 101#u8, 116#u8 ]))
                   let b8 ← ldb_probe.spec.kw text a w s7
                   if b8
-                  then ldb_probe.spec.stop_stmt text p rest b
+                  then ldb_probe.spec.set_stmt p rest b a
                   else
-                    let w1 ← if w > a
-                               then ok w
-                               else ok b
-                    let e ← ldb_probe.spec.err ldb_probe.spec.E_UNKNOWN a w1
-                    ok (core.result.Result.Err e, p)
+                    let s8 ←
+                      lift (Array.to_slice
+                        (Array.make 4#usize [ 115#u8, 116#u8, 111#u8, 112#u8 ]))
+                    let b9 ← ldb_probe.spec.kw text a w s8
+                    if b9
+                    then ldb_probe.spec.stop_stmt text p rest b
+                    else
+                      let w1 ← if w > a
+                                 then ok w
+                                 else ok b
+                      let e ←
+                        ldb_probe.spec.err ldb_probe.spec.E_UNKNOWN a w1
+                      ok (core.result.Result.Err e, p)
 
 /-- [ldb_probe::spec::statements]: loop body 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 193:4-200:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 203:4-210:1 -/
 @[rust_loop_body]
 def ldb_probe.spec.statements_loop.body
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (pos : Std.Usize) :
@@ -4073,7 +4275,7 @@ def ldb_probe.spec.statements_loop.body
   else ok (done (core.result.Result.Ok (), p))
 
 /-- [ldb_probe::spec::statements]: loop 0:
-    Source: 'core/ldb-probe/src/spec.rs', lines 193:4-200:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 203:4-210:1 -/
 @[rust_loop]
 def ldb_probe.spec.statements_loop
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) (pos : Std.Usize) :
@@ -4085,7 +4287,7 @@ def ldb_probe.spec.statements_loop
     (p, pos)
 
 /-- [ldb_probe::spec::statements]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 191:0-200:1 -/
+    Source: 'core/ldb-probe/src/spec.rs', lines 201:0-210:1 -/
 @[reducible]
 def ldb_probe.spec.statements
   (text : Slice Std.U8) (p : ldb_probe.spec.Parser) :
@@ -4095,7 +4297,7 @@ def ldb_probe.spec.statements
   ldb_probe.spec.statements_loop text p 0#usize
 
 /-- [ldb_probe::spec::parse]:
-    Source: 'core/ldb-probe/src/spec.rs', lines 161:0-173:1
+    Source: 'core/ldb-probe/src/spec.rs', lines 170:0-183:1
     Visibility: public -/
 def ldb_probe.spec.parse
   (text : Slice Std.U8) :
@@ -4111,20 +4313,21 @@ def ldb_probe.spec.parse
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, p1) ← ldb_probe.spec.resolve_refs text p
+      let p1 ← ldb_probe.spec.watch_defaults p
+      let (r1, p2) ← ldb_probe.spec.resolve_refs text p1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (r2, p2) ← ldb_probe.spec.resolve_when text p1
+        let (r2, p3) ← ldb_probe.spec.resolve_when text p2
         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          if p2.spec.n = 0#usize
+          if p3.spec.n = 0#usize
           then
             let i1 := Slice.len text
             let e ← ldb_probe.spec.err ldb_probe.spec.E_NO_PROBES 0#usize i1
             ok (core.result.Result.Err e)
-          else ok (core.result.Result.Ok p2.spec)
+          else ok (core.result.Result.Ok p3.spec)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             ldb_probe.spec.Spec (core.convert.FromSame ldb_probe.spec.Error)

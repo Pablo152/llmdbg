@@ -100,6 +100,9 @@ enum Mode {
     Stopping,
     /// Only this thread runs (single step); internal stops re-step it.
     Stepping(Tid),
+    /// Only this thread runs freely (`run_alone`); internal stops restart it, the other
+    /// threads stay stopped.
+    Alone(Tid),
     /// Tearing down: only exits matter.
     Killing,
 }
@@ -696,6 +699,7 @@ impl Engine {
     fn after_internal_sig(&mut self, tid: Tid, sig: i32, sync: bool) {
         match self.mode {
             Mode::Running => self.restart(tid, sig),
+            Mode::Alone(s) if s == tid => self.restart(tid, sig),
             Mode::Stepping(s) if s == tid => {
                 if sig != 0 && self.stepping_over && !sync {
                     // Delivering it now would enter the handler with the breakpoint's
@@ -1442,6 +1446,94 @@ impl Engine {
             Ev::Public(e) => e,
             Ev::StepDone(t) | Ev::TempHit(t, _) => StopEvent::Step { tid: t },
         })
+    }
+
+    /// Runs `tid` alone (every other thread stays stopped) until it stops: a breakpoint,
+    /// a watchpoint, a reported signal, the process's exit, or the deadline (or the
+    /// interrupt flag). The thread's pending signal is not delivered: it is kept, with its
+    /// deferred signals, for the next ordinary resume, and a signal the run itself
+    /// raises (a fault) is not kept: the caller is expected to restore the registers it
+    /// changed (an inferior function call). Events of other threads queued before stay
+    /// queued.
+    pub(crate) fn run_alone(&mut self, tid: Tid, deadline: Instant) -> Result<StopEvent, Error> {
+        self.stopped_thread(tid)?;
+        // Events of this thread queued at an earlier stop are put back afterwards.
+        let mut mine = Vec::new();
+        while let Some(e) = self.queue.take_thread(tid) {
+            mine.push(e);
+        }
+        let t = self.threads.get_mut(&tid).expect("stopped");
+        let saved = (std::mem::take(&mut t.pending_sig), std::mem::take(&mut t.pending_sync), std::mem::take(&mut t.deferred), std::mem::take(&mut t.group_stop));
+        let r = self.alone(tid, deadline);
+        if let Some(t) = self.threads.get_mut(&tid) {
+            t.pending_sig = saved.0;
+            t.pending_sync = saved.1;
+            t.deferred = saved.2;
+            t.group_stop = saved.3;
+        }
+        if self.state == ProcState::Alive {
+            for e in mine.into_iter().rev() {
+                self.queue.push_front(e);
+            }
+        }
+        let ev = match r {
+            Ok(ev) => ev,
+            Err(e) => return self.death_or(e),
+        };
+        Ok(match ev {
+            Ev::Public(e) => e,
+            Ev::StepDone(t) | Ev::TempHit(t, _) => StopEvent::Step { tid: t },
+        })
+    }
+
+    fn alone(&mut self, tid: Tid, deadline: Instant) -> Result<Ev, Error> {
+        self.mode = Mode::Alone(tid);
+        self.restart(tid, 0);
+        let mut bo = Backoff::new();
+        let result = loop {
+            if let Some(e) = self.exit_event() {
+                break e;
+            }
+            match self.poll() {
+                Ok(Some((p, st))) => {
+                    bo.reset();
+                    if let Some(ev) = self.dispatch(p, st)? {
+                        if matches!(&ev, Ev::Public(e) if e.is_exit()) {
+                            self.queue.push(ev);
+                            continue; // reported through exit_event, after queued exits
+                        }
+                        let ours = match &ev {
+                            Ev::StepDone(t) | Ev::TempHit(t, _) => *t == tid,
+                            Ev::Public(e) => e.tid() == Some(tid),
+                        };
+                        if ours {
+                            break ev;
+                        }
+                        self.queue.push(ev);
+                    }
+                }
+                Ok(None) => {
+                    if Instant::now() >= deadline || self.interrupted() {
+                        // Stop the thread (it may be blocked in a system call).
+                        self.mode = Mode::Stopping;
+                        let end = Instant::now() + self.grace;
+                        self.stop_all_inner(end)?;
+                        if let Some(e) = self.exit_event() {
+                            break e;
+                        }
+                        if let Some(ev) = self.queue.take_thread(tid) {
+                            break ev;
+                        }
+                        break Ev::Public(StopEvent::DeadlineExpired { unresponsive: self.unstopped() });
+                    }
+                    bo.wait(deadline);
+                }
+                Err(Errno::ECHILD) => break self.vanished(),
+                Err(e) => return Err(Error::Sys { op: "waitpid", errno: e }),
+            }
+        };
+        self.settle()?;
+        Ok(result)
     }
 
     /// Steps one instruction, but runs a `call` to completion: a temporary breakpoint at

@@ -36,9 +36,9 @@ fn null_dereference_matches_gdb() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &["segv"], "SIGSEGV", Some("0x18"));
-        }
+        });
     });
 }
 
@@ -47,9 +47,9 @@ fn abort_matches_gdb() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &["abort"], "SIGABRT", None);
-        }
+        });
     });
 }
 
@@ -59,7 +59,7 @@ fn inlined_frames_match_gdb() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &["inline"], "SIGSEGV", Some("0x18"));
             // `info` at the pc shows the whole inline chain, whatever bt shows at f0.
             let l = Ldb::new("inline-info");
@@ -69,7 +69,7 @@ fn inlined_frames_match_gdb() {
             if p.optimized {
                 assert!(i.has("inl_leaf") && i.has("inl_mid") && i.has("use_inline"), "{}: {}", p.label, i.text);
             }
-        }
+        });
     });
 }
 
@@ -79,14 +79,14 @@ fn libc_frames_match_gdb() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &["qsort"], "SIGSEGV", Some("0x0"));
             let l = Ldb::new("qsort");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "qsort"]);
             l.ok(&["run"]);
             let bt = l.ok(&["bt"]);
             assert!(bt.has("(libc.so.6)") && bt.has("qsort"), "{}: {}", p.label, bt.text);
-        }
+        });
     });
 }
 
@@ -96,9 +96,9 @@ fn shared_library_crash_matches_gdb() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &["lib"], "SIGSEGV", Some("0x0"));
-        }
+        });
     });
 }
 
@@ -107,14 +107,14 @@ fn cxx_crash_matches_gdb() {
     let inf = need_inferiors!();
     let progs = inf.cxx.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             crash_case(p, &[], "SIGSEGV", Some("0x0"));
             let l = Ldb::new("cxx");
             l.ok(&["open", p.path.to_str().unwrap()]);
             l.ok(&["run"]);
             let bt = l.ok(&["bt"]);
             assert!(bt.has("geo::detail::crash_here"), "{}: {}", p.label, bt.text);
-        }
+        });
     });
 }
 

@@ -10,6 +10,9 @@
 //! - `frames`: unwinding (ldb-unwind driven against the live process) and inline frames.
 //! - `observe`, `snapshot`, `inspect`, `viz`: the live viewer's event bus and snapshots,
 //!   value annotation shared with the CLI, and `ldb viz` (docs/viz-protocol.md).
+//! - `watch`, `call`, `find`, `batch`: watchpoints, calling functions in the target,
+//!   searching memory, and running several commands in one client call.
+//! - `help`: the operator's manual in the binary (`ldb help`, `docs/cli.md`, `docs/cli/`).
 
 pub mod build;
 pub mod cache;
@@ -37,3 +40,10 @@ pub mod observe;
 pub mod snapshot;
 pub mod viz;
 pub mod experiment;
+pub mod reentry;
+pub mod plt;
+pub mod watch;
+pub mod call;
+pub mod find;
+pub mod batch;
+pub mod help;

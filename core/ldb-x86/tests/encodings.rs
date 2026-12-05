@@ -382,8 +382,12 @@ fn encodings() {
     }
     let cases = all_cases();
     let t = std::time::Instant::now();
-    let gnu = oracle_firsts(Oracle::Gnu, &cases, 16);
-    let llvm = oracle_firsts(Oracle::Llvm, &cases, 16);
+    // Both oracles at once (16 threads each).
+    let (gnu, llvm) = std::thread::scope(|s| {
+        let g = s.spawn(|| oracle_firsts(Oracle::Gnu, &cases, 16));
+        let l = oracle_firsts(Oracle::Llvm, &cases, 16);
+        (g.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), l)
+    });
     eprintln!("{} cases, oracles ran in {:.1}s", cases.len(), t.elapsed().as_secs_f64());
 
     // Where the two oracles disagree with each other, and which one we

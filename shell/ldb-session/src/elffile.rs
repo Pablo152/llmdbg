@@ -61,6 +61,8 @@ pub struct ElfFile {
     pub inflated: Vec<String>,
     /// Problems met while loading (a section that could not be inflated, ...).
     pub warnings: Vec<String>,
+    /// Its PLT entries (`printf@plt`), read on first use.
+    plt: std::sync::OnceLock<crate::plt::Plt>,
 }
 
 impl ElfFile {
@@ -119,11 +121,16 @@ impl ElfFile {
             }
         }
         let build_id = elf.build_id().ok().flatten().map(|b| b.to_vec());
-        Ok(ElfFile { path, e_type: h.e_type, entry: h.e_entry, data: bytes, sections, phdrs, build_id, inflated, warnings })
+        Ok(ElfFile { path, e_type: h.e_type, entry: h.e_entry, data: bytes, sections, phdrs, build_id, inflated, warnings, plt: Default::default() })
     }
 
     pub fn data(&self) -> &[u8] {
         self.data.as_slice()
+    }
+
+    /// The PLT entries (`crate::plt`).
+    pub fn plt(&self) -> &crate::plt::Plt {
+        self.plt.get_or_init(|| crate::plt::Plt::of(self))
     }
 
     /// The file is mapped (not a copy read from memory).

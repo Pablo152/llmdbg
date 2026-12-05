@@ -280,15 +280,27 @@ fn x87_and_binary128_round_trip() {
         c[8..].copy_from_slice(&hi.to_le_bytes());
         q.push(c);
     }
-    let mut texts = String::new();
-    for b in &x87 {
-        texts.push_str(&text(b, FF_X87));
-        texts.push('\n');
-    }
-    for c in &q {
-        texts.push_str(&text(c, FF_BINARY128));
-        texts.push('\n');
-    }
+    // The 40,000 texts are formatted on all CPUs (chunks in order): the same texts as one
+    // by one.
+    let items: Vec<(&[u8], u8)> = x87.iter().map(|b| (&b[..], FF_X87)).chain(q.iter().map(|c| (&c[..], FF_BINARY128))).collect();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
+    let chunks: Vec<String> = std::thread::scope(|s| {
+        let hs: Vec<_> = items
+            .chunks(items.len().div_ceil(threads).max(1))
+            .map(|chunk| {
+                s.spawn(move || {
+                    let mut t = String::new();
+                    for (b, fmt) in chunk {
+                        t.push_str(&text(b, *fmt));
+                        t.push('\n');
+                    }
+                    t
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    let texts: String = chunks.concat();
     let mut child = Command::new(&exe)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

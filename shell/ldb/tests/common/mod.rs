@@ -447,3 +447,21 @@ pub fn same_value(ours: &str, gdb: &str) -> bool {
     let tail = |v: &str| v.split_once(' ').map(|x| x.1.to_string()).unwrap_or_default();
     o == g || (unavailable(&o) && unavailable(&g)) || (stack(&o) && stack(&g) && tail(&o) == tail(&g))
 }
+
+/// Runs `f` on every item at once, one thread each, and re-raises the first panic with
+/// its message. For loops over the inferiors whose iterations are independent (each
+/// opens its own session): the iterations wait on deadlines and on gdb, not on the CPU.
+pub fn par_each<T: Sync>(items: &[T], f: impl Fn(&T) + Sync) {
+    std::thread::scope(|s| {
+        let hs: Vec<_> = items.iter().map(|x| s.spawn(|| f(x))).collect();
+        let mut first = None;
+        for h in hs {
+            if let Err(e) = h.join() {
+                first.get_or_insert(e);
+            }
+        }
+        if let Some(e) = first {
+            std::panic::resume_unwind(e);
+        }
+    });
+}

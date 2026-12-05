@@ -142,6 +142,37 @@ pub fn register_handles(hs: &mut ValueHandles, text: &str, ctx: Option<&ValCtx>)
     out
 }
 
+/// Removes every ldb-fmt elision handle `#H` of `text` (for values that cannot be resumed
+/// with `ldb more`: bytes that are no longer in the target).
+pub fn strip_handles(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    let mut last = 0;
+    while i < b.len() {
+        if b[i] == b'#' {
+            let mut j = i + 1;
+            while j < b.len() && handle_char(b[j]) {
+                j += 1;
+            }
+            let mut k = j;
+            while k > i + 1 && b[k - 1] == b'.' {
+                k -= 1;
+            }
+            let tok = &text[i + 1..k];
+            if !tok.is_empty() && ldb_fmt::handle::parse(tok.as_bytes()).is_ok() {
+                out.push_str(&text[last..i]);
+                last = k;
+                i = k;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
 /// The note after values with elided parts: the command that shows each part, with what
 /// its marker says (`...+4#v1`: 4 more, `{...#v2}`: a deeper level, `...cut#v3`: cut by
 /// the budget, `...#v4`: the rest of a string, `{...?#v5}`: an array of unknown bound).

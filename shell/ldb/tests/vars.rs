@@ -91,7 +91,7 @@ fn args_locals_print_match_gdb() {
         if !have_gdb() {
             return;
         }
-        for p in &progs {
+        par_each(&progs, |p| {
             let tag = p.label.clone();
             let l = Ldb::new("vars-cmds");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "3"]);
@@ -128,7 +128,7 @@ fn args_locals_print_match_gdb() {
             let pr = l.ok(&["print", "counter"]);
             let gp = g.lines().find(|x| x.starts_with("$1 = ")).unwrap();
             assert!(pr.has(&format!("counter = {}", &gp[5..])), "{tag}: {} vs {gp}", pr.text);
-        }
+        });
     });
 }
 
@@ -138,7 +138,7 @@ fn crash_backtrace_with_arguments_fits_the_budget() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("vars-budget");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "recurse", "2000"]);
             let r = l.ok(&["run"]);
@@ -147,7 +147,7 @@ fn crash_backtrace_with_arguments_fits_the_budget() {
             let bt = l.ok(&["bt"]);
             assert!(tokens(&bt.text) <= 1500, "{}", bt.text);
             assert!(bt.has("walk(it=0x18)") && bt.has("recurse(n=") && bt.has("(recursion)"), "{}: {}", p.label, bt.text);
-        }
+        });
     });
 }
 
@@ -156,7 +156,7 @@ fn cxx_and_aggregates() {
     let inf = need_inferiors!();
     let progs = inf.cxx.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("vars-cxx");
             l.ok(&["open", p.path.to_str().unwrap()]);
             l.ok(&["break", "geo::Rect::area"]);
@@ -170,7 +170,7 @@ fn cxx_and_aggregates() {
                 let loc = l.ok(&["locals"]);
                 assert!(loc.has("r = ") && loc.has("w = 3") && loc.has("h = 4"), "{}: {}", p.label, loc.text);
             }
-        }
+        });
     });
 }
 
@@ -180,7 +180,7 @@ fn value_handles_resume_elisions() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("vars-handles");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "segv"]);
             l.ok(&["run"]);
@@ -201,6 +201,6 @@ fn value_handles_resume_elisions() {
             assert!(j.get("head").unwrap().get("value").unwrap().as_str().unwrap().contains("961"), "{j}");
             let e = l.run(&["more", "v9999"]);
             assert_eq!(e.code, 1);
-        }
+        });
     });
 }

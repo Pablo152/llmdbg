@@ -365,6 +365,16 @@ impl Target {
         self.call(Self::run_timeout(deadline), move |e| e.step_over_call(tid, deadline))?
     }
 
+    /// Runs one thread while every other thread stays stopped, until it stops (a
+    /// breakpoint, a watchpoint, a reported signal, the process's exit) or the deadline
+    /// (or the interrupt flag) passes. Its pending signal is neither delivered nor lost:
+    /// it is kept for the next `resume`; a signal the run itself raises is not kept. For
+    /// calling functions in the target: the caller sets the registers before and restores
+    /// them after.
+    pub fn run_alone(&mut self, tid: Tid, deadline: Instant) -> Result<StopEvent, Error> {
+        self.call(Self::run_timeout(deadline), move |e| e.run_alone(tid, deadline))?
+    }
+
     /// A software (`int3`) breakpoint.
     pub fn insert_breakpoint(&mut self, addr: u64) -> Result<BpId, Error> {
         self.call_r(move |e| e.insert_breakpoint(addr))

@@ -39,7 +39,7 @@ fn breakpoints_hit_counts_and_temporary() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("bp");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "4"]);
             let b1 = l.ok(&["break", "target_fn"]);
@@ -64,7 +64,7 @@ fn breakpoints_hit_counts_and_temporary() {
             // Breakpoints survive into the next run.
             let again = l.ok(&["run"]);
             assert!(again.has("breakpoint b1 (hit 5)"), "{}: {}", p.label, again.text);
-        }
+        });
     });
 }
 
@@ -73,7 +73,7 @@ fn breakpoint_by_address_and_file_line() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("bp-addr");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "2"]);
             // Line 25 is target_fn's body (one line).
@@ -106,7 +106,7 @@ fn breakpoint_by_address_and_file_line() {
                 assert!(b3.has("line 80 has no code; using 81"), "{}", b3.text);
             }
             assert!(b3.has("b3 prog.c:80") && b3.has(" at 0x"), "{}", b3.text);
-        }
+        });
     });
 }
 
@@ -115,7 +115,7 @@ fn finish_returns_to_the_caller() {
     let inf = need_inferiors!();
     let progs: Vec<Prog> = inf.progs.iter().filter(|p| !p.optimized).cloned().collect();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("finish");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "3"]);
             l.ok(&["break", "add"]);
@@ -132,7 +132,7 @@ fn finish_returns_to_the_caller() {
             l.ok(&["continue"]);
             let f3 = l.ok(&["finish", "--frame", "f1"]);
             assert!(f3.has("returned from target_fn") && f3.has("main ("), "{}", f3.text);
-        }
+        });
     });
 }
 
@@ -141,7 +141,7 @@ fn stepi_counts_instructions() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("stepi");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "bp", "1"]);
             l.ok(&["break", "*add"]);
@@ -166,7 +166,7 @@ fn stepi_counts_instructions() {
             let s = l.ok(&["stepi", "3"]);
             assert!(s.has("stepped 3 instructions"), "{}", s.text);
             assert!(s.has("next instruction:"), "{}", s.text);
-        }
+        });
     });
 }
 
@@ -190,7 +190,7 @@ fn breakpoint_in_shared_library() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("lib");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "lib", "5"]);
             let b = l.ok(&["break", "lib_compute"]);
@@ -203,7 +203,7 @@ fn breakpoint_in_shared_library() {
             assert!(m.has("libdemo.so") && m.has("libc.so.6"), "{}", m.text);
             let f = l.ok(&["finish"]);
             assert!(f.has("rax=0xb"), "lib_compute(5) = 11: {}", f.text);
-        }
+        });
     });
 }
 
@@ -212,7 +212,7 @@ fn deadline_stops_an_infinite_loop() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("loop");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "loop"]);
             let t = Instant::now();
@@ -228,7 +228,7 @@ fn deadline_stops_an_infinite_loop() {
             assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
             assert!(c.has("e2 deadline passed"), "{}", c.text);
             assert!(all_stopped(pid));
-        }
+        });
     });
 }
 
@@ -237,7 +237,7 @@ fn threads_have_stable_ids() {
     let inf = need_inferiors!();
     let progs = inf.progs.clone();
     with_timeout(300, move || {
-        for p in &progs {
+        par_each(&progs, |p| {
             let l = Ldb::new("threads");
             l.ok(&["open", p.path.to_str().unwrap(), "--", "threads", "4"]);
             let r = l.ok(&["run", "--deadline", "1"]);
@@ -259,6 +259,6 @@ fn threads_have_stable_ids() {
             // A frame of t3 by id, at this stop.
             let fr = l.ok(&["regs", "--frame", "t3.f0"]);
             assert!(fr.has("regs e2.t3.f0"), "{}", fr.text);
-        }
+        });
     });
 }

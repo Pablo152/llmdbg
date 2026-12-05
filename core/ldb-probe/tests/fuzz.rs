@@ -139,16 +139,28 @@ fn check(e: &Engine) {
 
 #[test]
 fn random_drives_stay_bounded_and_consistent() {
-    let mut steps = 0;
-    let mut recorded = 0;
-    for seed in 0..300u64 {
-        let (e, log) = drive(seed, 3000);
-        steps += log.len();
-        recorded += e.seq;
-        // The engine is the same size whatever it saw.
-        assert_eq!(std::mem::size_of_val(&*e), std::mem::size_of::<Engine>());
-        let _ = retained(&e, e.seq);
-    }
+    // The 300 seeds are independent drives: 16 threads take every 16th seed.
+    let per: Vec<(usize, u64)> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..16u64)
+            .map(|k| {
+                s.spawn(move || {
+                    let (mut steps, mut recorded) = (0, 0);
+                    for seed in (k..300u64).step_by(16) {
+                        let (e, log) = drive(seed, 3000);
+                        steps += log.len();
+                        recorded += e.seq;
+                        // The engine is the same size whatever it saw.
+                        assert_eq!(std::mem::size_of_val(&*e), std::mem::size_of::<Engine>());
+                        let _ = retained(&e, e.seq);
+                    }
+                    (steps, recorded)
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    let steps: usize = per.iter().map(|x| x.0).sum();
+    let recorded: u64 = per.iter().map(|x| x.1).sum();
     // The drives went somewhere.
     assert!(steps > 100_000 && recorded > 10_000, "{steps} steps, {recorded} hits recorded");
 }

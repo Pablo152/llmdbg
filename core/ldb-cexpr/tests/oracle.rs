@@ -1062,77 +1062,110 @@ fn oracle() {
         .iter()
         .map(|(e, g)| (*e, if g.is_empty() { *e } else { *g }))
         .collect();
-    for (src, pairs, lang, ccs) in [
+    // The 24 variants (source, compiler, optimisation, DWARF version) are independent:
+    // each compiles its own executable and runs its own gdb, so they run at once, one
+    // thread each; the results are merged in the fixed variant order.
+    let sources = [
         ("exprs.c", same(C_EXPRS), LANG_C, ["gcc", "clang"]),
         ("exprs.cc", same(CXX_EXPRS), LANG_CXX, ["g++", "clang++"]),
         ("conts.cc", conts, LANG_CXX, ["g++", "clang++"]),
-    ] {
-        let gdb_exprs: Vec<&str> = pairs.iter().map(|p| p.1).collect();
+    ];
+    let mut jobs = Vec::new();
+    for (src, pairs, lang, ccs) in &sources {
         for cc in ccs {
             for opt in ["-O0", "-O2"] {
                 for dwarf in [4, 5] {
-                    let variant = format!("{src} {cc} {opt} dwarf{dwarf}");
-                    let exe = tmp().join(format!("{}-{cc}{opt}-d{dwarf}", src.replace('.', "_")));
-                    if !compile_prog(cc, &data(src), opt, dwarf, &exe) {
-                        eprintln!("SKIP {variant}: no compiler");
-                        continue;
-                    }
-                    let Some(d) = run_gdb(&exe, &gdb_exprs) else {
-                        eprintln!("SKIP {variant}: gdb could not run it");
-                        continue;
-                    };
-                    let p = Prog::load(&exe);
-                    let Some(f) = frame_at(&p, d.pc - 1) else {
-                        failures.push(format!("{variant}: no scope at {:#x}", d.pc));
-                        continue;
-                    };
-                    variants += 1;
-                    let env = Env {
-                        p: &p,
-                        f,
-                        d: &d,
-                        lang,
-                    };
-                    if src == "conts.cc" {
-                        for (e, want) in CONT_ERRORS {
-                            total += 1;
-                            match env.print(e) {
-                                Err(m) if m.starts_with(want) => {
-                                    *counts
-                                        .entry("error on ldb's side, as expected".into())
-                                        .or_default() += 1;
-                                }
-                                other => failures.push(format!(
-                                    "{variant}: {e}\n    ldb: {other:?}\n    want: {want}"
-                                )),
-                            }
-                        }
-                    }
-                    for (k, (e, ge)) in pairs.iter().enumerate() {
-                        let mine = env.print(e);
-                        let gdb_text = if ge == e {
-                            String::new()
-                        } else {
-                            format!(" (gdb: {ge})")
-                        };
-                        let gdb = &d.results[k];
-                        let class = classify(gdb, &mine);
-                        total += 1;
-                        *counts.entry(class.to_string()).or_default() += 1;
-                        if class != "same text" {
-                            let line = format!("{variant}: {e}{gdb_text}\n    gdb: {gdb:?}\n    ldb: {mine:?}\n    -> {class}");
-                            let is_known =
-                                KNOWN.iter().any(|(v, x, _)| variant.contains(v) && x == e);
-                            if is_failure(class) && !is_known {
-                                failures.push(line);
-                            } else {
-                                known.push(line);
-                            }
-                        }
-                    }
+                    jobs.push((*src, pairs, *lang, *cc, opt, dwarf));
                 }
             }
         }
+    }
+    struct Outcome {
+        ran: bool,
+        total: usize,
+        counts: BTreeMap<String, usize>,
+        failures: Vec<String>,
+        known: Vec<String>,
+    }
+    let run_variant = |(src, pairs, lang, cc, opt, dwarf): &(&str, &Vec<(&'static str, &'static str)>, u8, &str, &str, u32)| -> Outcome {
+        let mut o = Outcome { ran: false, total: 0, counts: BTreeMap::new(), failures: Vec::new(), known: Vec::new() };
+        let (src, lang, cc, opt, dwarf) = (*src, *lang, *cc, *opt, *dwarf);
+        let gdb_exprs: Vec<&str> = pairs.iter().map(|p| p.1).collect();
+        let variant = format!("{src} {cc} {opt} dwarf{dwarf}");
+        let exe = tmp().join(format!("{}-{cc}{opt}-d{dwarf}", src.replace('.', "_")));
+        if !compile_prog(cc, &data(src), opt, dwarf, &exe) {
+            eprintln!("SKIP {variant}: no compiler");
+            return o;
+        }
+        let Some(d) = run_gdb(&exe, &gdb_exprs) else {
+            eprintln!("SKIP {variant}: gdb could not run it");
+            return o;
+        };
+        let p = Prog::load(&exe);
+        let Some(f) = frame_at(&p, d.pc - 1) else {
+            o.failures.push(format!("{variant}: no scope at {:#x}", d.pc));
+            return o;
+        };
+        o.ran = true;
+        let env = Env {
+            p: &p,
+            f,
+            d: &d,
+            lang,
+        };
+        if src == "conts.cc" {
+            for (e, want) in CONT_ERRORS {
+                o.total += 1;
+                match env.print(e) {
+                    Err(m) if m.starts_with(want) => {
+                        *o.counts
+                            .entry("error on ldb's side, as expected".into())
+                            .or_default() += 1;
+                    }
+                    other => o.failures.push(format!(
+                        "{variant}: {e}\n    ldb: {other:?}\n    want: {want}"
+                    )),
+                }
+            }
+        }
+        for (k, (e, ge)) in pairs.iter().enumerate() {
+            let mine = env.print(e);
+            let gdb_text = if ge == e {
+                String::new()
+            } else {
+                format!(" (gdb: {ge})")
+            };
+            let gdb = &d.results[k];
+            let class = classify(gdb, &mine);
+            o.total += 1;
+            *o.counts.entry(class.to_string()).or_default() += 1;
+            if class != "same text" {
+                let line = format!("{variant}: {e}{gdb_text}\n    gdb: {gdb:?}\n    ldb: {mine:?}\n    -> {class}");
+                let is_known =
+                    KNOWN.iter().any(|(v, x, _)| variant.contains(v) && x == e);
+                if is_failure(class) && !is_known {
+                    o.failures.push(line);
+                } else {
+                    o.known.push(line);
+                }
+            }
+        }
+        o
+    };
+    let outcomes: Vec<Outcome> = std::thread::scope(|sc| {
+        let hs: Vec<_> = jobs.iter().map(|j| sc.spawn(move || run_variant(j))).collect();
+        hs.into_iter()
+            .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    });
+    for o in outcomes {
+        variants += o.ran as usize;
+        total += o.total;
+        for (c, n) in o.counts {
+            *counts.entry(c).or_default() += n;
+        }
+        failures.extend(o.failures);
+        known.extend(o.known);
     }
     eprintln!("oracle: {variants} variants, {total} expressions");
     for (c, n) in &counts {

@@ -484,7 +484,7 @@ fn sweep_full() {
 fn vector_builds() -> Vec<PathBuf> {
     let dir = scratch_dir("sweep-build");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c/vec.c");
-    let mut out = Vec::new();
+    let mut jobs = Vec::new();
     for cc in ["gcc", "clang"] {
         for march in [
             "x86-64",
@@ -495,22 +495,32 @@ fn vector_builds() -> Vec<PathBuf> {
             "znver4",
         ] {
             for opt in ["-O2", "-O3"] {
-                let o = dir.join(format!("vec-{cc}-{march}{opt}.o"));
-                let ok = Command::new(cc)
-                    .args([opt, &format!("-march={march}"), "-c", "-o"])
-                    .arg(&o)
-                    .arg(&src)
-                    .stderr(Stdio::null())
-                    .status()
-                    .map(|s| s.success())
-                    .unwrap_or(false);
-                if ok {
-                    out.push(o);
-                }
+                jobs.push((cc, march, opt));
             }
         }
     }
-    out
+    // The 24 compilations are independent: all at once, in the order above.
+    std::thread::scope(|s| {
+        let hs: Vec<_> = jobs
+            .iter()
+            .map(|&(cc, march, opt)| {
+                let (dir, src) = (&dir, &src);
+                s.spawn(move || {
+                    let o = dir.join(format!("vec-{cc}-{march}{opt}.o"));
+                    let ok = Command::new(cc)
+                        .args([opt, &format!("-march={march}"), "-c", "-o"])
+                        .arg(&o)
+                        .arg(src)
+                        .stderr(Stdio::null())
+                        .status()
+                        .map(|s| s.success())
+                        .unwrap_or(false);
+                    ok.then_some(o)
+                })
+            })
+            .collect();
+        hs.into_iter().filter_map(|h| h.join().unwrap()).collect()
+    })
 }
 
 /// Runs by default: libc, bash and the compiled vector code against both
@@ -523,7 +533,7 @@ fn sweep_small() {
     }
     let mut files = existing(&["/usr/lib64/libc.so.6", "/usr/bin/bash"]);
     files.extend(vector_builds());
-    let res = run(&files, &oracles(), 8);
+    let res = run(&files, &oracles(), 16);
     let mut bad = 0;
     for (o, st) in &res {
         report(*o, st);

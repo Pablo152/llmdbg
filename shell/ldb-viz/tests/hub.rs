@@ -711,3 +711,75 @@ fn an_experiment_copied_after_a_resync_is_folded_once() {
     assert_eq!((s.paths[0].hits, s.paths[0].n), (7, 0));
     assert_eq!(s.paths[0].kids[0].probes, ["x1.p1 ×7"]);
 }
+
+/// Probe call paths and stop backtraces follow one rule for the frames below `main`: left
+/// out (`ldb bt` hides them). A stop at `g` and probe hits on `g` through the same calls
+/// are one branch under one root `main`, also for a path that still has the C runtime's
+/// frames (a recording from a daemon that sent them).
+#[test]
+fn probe_paths_and_stop_backtraces_share_the_root_main() {
+    use ldb_viz::fold::{Origin, State};
+    let ev = |seq: u64, ty: &str, data: Json| Json::obj().with("v", 1u64).with("session", "s").with("daemon", "1-1").with("seq", seq).with("ts", 1.0).with("type", ty).with("data", data);
+    let src = |name: &str, line: u64| Json::obj().with("fn", name).with("file", "a.c").with("line", line).with("inlined", false);
+    let libc = |name: &str| Json::obj().with("fn", name).with("file", Json::Null).with("line", Json::Null).with("inlined", false).with("module", "libc.so.6");
+    let below = |mut f: Json, b: bool| {
+        f.set("below_main", b);
+        f
+    };
+    let snap = Json::obj().with("event", "e1").with("focus", "t1").with("threads", Json::Arr(vec![Json::obj().with("id", "t1")])).with(
+        "frames",
+        Json::obj().with("t1", Json::Arr(vec![below(src("g", 3), false), below(src("main", 9), false), below(libc("__libc_start_call_main"), true), below(libc("__libc_start_main_impl"), true), below(libc("_start"), true)])),
+    );
+    let path = |count: u64, frames: Vec<Json>| Json::obj().with("count", count).with("hit", "x1.1").with("frames", Json::Arr(frames));
+    let probe = Json::obj().with("id", "p1").with("at", "g").with("hits", 5u64).with("recorded", 5u64).with("depth", 4u64).with(
+        "paths",
+        Json::Arr(vec![path(3, vec![src("main", 9), src("g", 3)]), path(2, vec![libc("__libc_start_main_impl"), libc("__libc_start_call_main"), src("main", 9), src("g", 3)])]),
+    );
+    let exp = Json::obj().with("id", "x1").with("hits", 5u64).with("recorded", 5u64).with("probes", Json::Arr(vec![probe]));
+    let mut st = State::default();
+    let o = Origin::live("/tmp/nowhere/s");
+    st.ingest(&o, &ev(1, "stop", Json::obj().with("event", "e1").with("reason", "breakpoint").with("thread", "t1")));
+    st.ingest(&o, &ev(2, "snapshot", snap));
+    st.ingest(&o, &ev(3, "experiment", exp));
+    let s = st.find("s~1-1").unwrap();
+    let roots: Vec<&str> = s.paths.iter().map(|n| n.func.as_str()).collect();
+    assert_eq!(roots, ["main"], "one root");
+    let main = &s.paths[0];
+    assert_eq!((main.n, main.hits), (1, 5));
+    assert_eq!(main.kids.len(), 1);
+    let g = &main.kids[0];
+    assert_eq!((g.func.as_str(), g.n, g.hits), ("g", 1, 5));
+    assert_eq!(g.probes, ["x1.p1 ×3", "x1.p1 ×2"]);
+}
+
+/// The recording of a session that `ldb set` and `ldb call` modified and that stopped at
+/// watchpoints (tests/fixtures/watch-modified.events.jsonl) folds into a state the page
+/// can mark: `state.modified` with its counts, the watchpoints with the breakpoints, and
+/// each watchpoint stop's old and new value and writing instruction.
+#[test]
+fn modified_sessions_and_watchpoints_reach_the_page() {
+    use ldb_viz::fold::{Origin, State};
+    let mut st = State::default();
+    let o = Origin::live("/tmp/nowhere/ledger");
+    for ev in lines_of(&fixture_path("watch-modified.events.jsonl")) {
+        st.ingest(&o, &ev);
+    }
+    let s = &st.sessions[0];
+    let m = s.state.get("modified").expect("state.modified");
+    assert_eq!((m.u64_of("set"), m.u64_of("call")), (Some(1), Some(1)));
+    let w = s.breakpoints.get("watchpoints").and_then(Json::as_arr).expect("watchpoints in the breakpoints event");
+    assert_eq!((w[0].str_of("id"), w[0].str_of("expr"), w[0].u64_of("hits")), (Some("w1"), Some("balance"), Some(3)));
+    let full = s.full();
+    let stops = full.get("stops").and_then(Json::as_arr).unwrap();
+    let watch: Vec<(String, String, String)> = stops
+        .iter()
+        .filter_map(|x| x.get("data"))
+        .filter(|d| d.str_of("reason") == Some("watchpoint"))
+        .map(|d| {
+            let x = d.get("detail").unwrap();
+            (x.str_of("old").unwrap().to_string(), x.str_of("new").unwrap().to_string(), x.str_of("insn_addr").unwrap().to_string())
+        })
+        .collect();
+    let want = [("100", "90"), ("90", "79"), ("1000", "988")].map(|(a, b)| (a.to_string(), b.to_string(), "0x401155".to_string()));
+    assert_eq!(watch, want);
+}

@@ -210,31 +210,59 @@ fn run(name: &str, original: &Sects, skel: Option<&Skeleton>, iterations: usize,
     let max_dies = if base.data.len() > 64 * 1024 { MAX_DIES_LARGE } else { MAX_DIES };
     assert!(walk_all(&base, skel, max_dies) > 0, "{name}: the unmutated input has no readable unit");
     let mut rng = Rng(seed);
-    let mut good = 0;
-    for it in 0..iterations {
+    // The mutants are made one by one from the seed (the same ones as in a sequential
+    // loop) and walked on 4 threads (the inputs themselves run in parallel).
+    let make = |_: usize| {
         let mut m = Sects {
             data: base.data.clone(),
             map: base.map.clone(),
             is_dwo: base.is_dwo,
         };
         mutate(&mut rng, &mut m);
+        m
+    };
+    let check = |it: usize, m: &Sects| {
         let start = Instant::now();
-        let r = catch_unwind(AssertUnwindSafe(|| walk_all(&m, skel, max_dies)));
+        let r = catch_unwind(AssertUnwindSafe(|| walk_all(m, skel, max_dies)));
         let took = start.elapsed();
         let save = |why: &str| {
             let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("ldb-dwarf-crash-{name}-{it}"));
             let _ = std::fs::write(&path, &m.data);
             panic!("{why} on {name}, iteration {it}; sections saved to {} (map {:?})", path.display(), m.map);
         };
-        match r {
-            Ok(n) => good += n,
+        let n = match r {
+            Ok(n) => n,
             Err(_) => save("panic"),
-        }
+        };
         if took > TIME_LIMIT {
             save(&format!("took {took:?}"));
         }
+        n
+    };
+    par_mutants(iterations, 4, make, check).into_iter().sum()
+}
+
+/// Checks `n` mutants on `threads` threads: `make(it)` makes mutant `it` in order (it
+/// draws from the random generator, so the mutants are those of a sequential loop), and
+/// `check` tests each; the results come back in order, and a panic is re-raised.
+fn par_mutants<M: Send + Sync, R: Send>(n: usize, threads: usize, mut make: impl FnMut(usize) -> M, check: impl Fn(usize, &M) -> R + Sync) -> Vec<R> {
+    const BATCH: usize = 64;
+    let mut out = Vec::with_capacity(n);
+    let mut it = 0;
+    while it < n {
+        let batch: Vec<(usize, M)> = (it..(it + BATCH).min(n)).map(|i| (i, make(i))).collect();
+        it += batch.len();
+        let per = batch.len().div_ceil(threads.max(1)).max(1);
+        let check = &check;
+        let parts: Vec<Vec<R>> = std::thread::scope(|s| {
+            let hs: Vec<_> = batch.chunks(per).map(|c| s.spawn(move || c.iter().map(|(i, m)| check(*i, m)).collect::<Vec<R>>())).collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+        });
+        for p in parts {
+            out.extend(p);
+        }
     }
-    good
+    out
 }
 
 /// Compiles `src` into `out` with `cc` and `flags`; false if that fails.

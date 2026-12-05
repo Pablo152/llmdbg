@@ -369,3 +369,37 @@ pub fn real_sections() -> Option<Vec<(String, Vec<u8>)>> {
     v.sort_by_key(|(_, d)| std::cmp::Reverse(d.len()));
     Some(v)
 }
+
+/// Runs `f` on every job on up to 16 threads (the jobs are independent: each spawns its
+/// own `python3` and checks its own streams), returning the results in job order and
+/// re-raising the first panic with its message.
+pub fn par_map<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<Option<R>> = (0..jobs.len()).map(|_| None).collect();
+    let done: Vec<(usize, R)> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..threads.min(jobs.len()))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= jobs.len() {
+                            break mine;
+                        }
+                        mine.push((i, f(&jobs[i])));
+                    }
+                })
+            })
+            .collect();
+        let mut all = Vec::new();
+        for h in hs {
+            all.extend(h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        }
+        all
+    });
+    for (i, r) in done {
+        out[i] = Some(r);
+    }
+    out.into_iter().map(|r| r.expect("every job ran")).collect()
+}

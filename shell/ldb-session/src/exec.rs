@@ -84,13 +84,14 @@ pub fn launch(s: &mut Session) -> Result<Target, Failure> {
         }
     }
     o.events = EventOptions { thread_events: false, fork_events: false, exec_events: true };
-    let t = Target::launch(o).map_err(|e| match e {
+    let mut t = Target::launch(o).map_err(|e| match e {
         ldb_target::Error::Spawn(errno) => {
             Failure::new("target", format!("cannot start {}: {errno}", p.path.display())).fix("check the path with `ldb open <binary>`")
         }
         e => target_failure(e),
     })?;
     new_process(s, &t, true);
+    crate::watch::rearm(s, &mut t);
     Ok(t)
 }
 
@@ -114,7 +115,17 @@ fn new_process(s: &mut Session, t: &Target, launched: bool) {
     let exe = t.exe_path().unwrap_or_default();
     s.proc = Some(ProcInfo { pid: t.pid(), launched, exe });
     s.interrupt = t.interrupt_flag();
+    s.modified.clear();
     s.threads.forget_tids();
+    // The main thread (its tid is the pid) gets the next id first, then the others in tid
+    // order, whatever command started the process: an experiment's first probe hit in a
+    // worker must not number the workers before it.
+    s.threads.id(t.pid());
+    let mut tids = t.tids().unwrap_or_default();
+    tids.sort_unstable();
+    for tid in tids {
+        s.threads.id(tid);
+    }
     s.modules.clear_process();
     s.solib_bp = None;
     for b in &mut s.bps {
@@ -138,6 +149,7 @@ pub fn process_gone(s: &mut Session) {
         }
     }
     place_without_process(s);
+    crate::watch::process_gone(s);
     crate::observe::on_process_gone(s, gone.as_ref());
 }
 
@@ -381,6 +393,11 @@ pub fn run_loop(shared: &Shared, t: &mut Target, goal: &Goal, deadline: Instant)
         match ev {
             StopEvent::Breakpoint { tid, addr: a, .. } => {
                 let mut s = shared.lock();
+                // The return of a frame holding a watched local deletes that watchpoint.
+                let gone = crate::watch::frame_returned(&mut s, t, tid, a);
+                if let Some((_, n)) = &gone {
+                    notes.push(n.clone());
+                }
                 let users = s.bps_at(a);
                 if !users.is_empty() {
                     let mut hit = Vec::new();
@@ -425,7 +442,15 @@ pub fn run_loop(shared: &Shared, t: &mut Target, goal: &Goal, deadline: Instant)
                         }
                         _ => {}
                     }
+                    if let Some((k, _)) = gone {
+                        notes.pop();
+                        break Ok(RunEnd { kind: k, tid: Some(tid), notes });
+                    }
                     continue;
+                }
+                if let Some((k, _)) = gone {
+                    notes.pop();
+                    break Ok(RunEnd { kind: k, tid: Some(tid), notes });
                 }
                 if s.solib_bp.is_some_and(|(x, _)| x == a) {
                     let added = sync_process(&mut s, t);
@@ -438,7 +463,13 @@ pub fn run_loop(shared: &Shared, t: &mut Target, goal: &Goal, deadline: Instant)
                 continue;
             }
             StopEvent::Signal { tid, info } => break Ok(RunEnd { kind: StopKind::Signal { info }, tid: Some(tid), notes }),
-            StopEvent::Watchpoint { tid, addr: a, .. } => break Ok(RunEnd { kind: StopKind::Watchpoint { addr: a }, tid: Some(tid), notes }),
+            StopEvent::Watchpoint { tid, id, addr: a, pc } => {
+                let mut s = shared.lock();
+                match crate::watch::on_trigger(&mut s, t, tid, id, pc, a) {
+                    crate::watch::Trigger::Report(kind) => break Ok(RunEnd { kind, tid: Some(tid), notes }),
+                    crate::watch::Trigger::Pass => continue,
+                }
+            }
             StopEvent::Step { tid } => break Ok(RunEnd { kind: StopKind::Step { done: 1, asked: 1 }, tid: Some(tid), notes }),
             StopEvent::ThreadCreated { .. } | StopEvent::ThreadExited { .. } | StopEvent::Forked { .. } => continue,
             StopEvent::Exec { tid, .. } => {
@@ -456,6 +487,7 @@ pub fn run_loop(shared: &Shared, t: &mut Target, goal: &Goal, deadline: Instant)
                     }
                 }
                 let _ = tid;
+                crate::watch::exec_happened(&mut s);
                 sync_process(&mut s, t);
                 temps.clear(); // exec removed them
                 notes.push(format!("the process exec'd {path} at {:.2}s; breakpoints were re-resolved", started.elapsed().as_secs_f64()));
@@ -485,12 +517,19 @@ pub fn run_loop(shared: &Shared, t: &mut Target, goal: &Goal, deadline: Instant)
 }
 
 /// Single-steps `tid` `n` times (others stay stopped); stops early on any other event.
-pub fn stepi(t: &mut Target, tid: Tid, n: u64, deadline: Instant, interrupt: &std::sync::atomic::AtomicBool) -> Result<RunEnd, Failure> {
+pub fn stepi(shared: &Shared, t: &mut Target, tid: Tid, n: u64, deadline: Instant, interrupt: &std::sync::atomic::AtomicBool) -> Result<RunEnd, Failure> {
     let started = Instant::now();
     let mut done = 0;
     while done < n {
         match t.step(tid, deadline).map_err(target_failure)? {
             StopEvent::Step { .. } => done += 1,
+            StopEvent::Watchpoint { tid: wt, id, addr, pc } => {
+                done += 1;
+                let mut s = shared.lock();
+                if let crate::watch::Trigger::Report(kind) = crate::watch::on_trigger(&mut s, t, wt, id, pc, addr) {
+                    return Ok(RunEnd { kind, tid: Some(wt), notes: vec![format!("after {done} instruction(s)")] });
+                }
+            }
             StopEvent::Breakpoint { tid, .. } => {
                 done += 1;
                 let _ = tid;
@@ -609,6 +648,10 @@ pub fn stop_headline(s: &Session) -> String {
         StopKind::Exec { path } => format!("e{} exec {path}{in_t}", c.id),
         StopKind::Attached => format!("e{} attached to pid {}, {} stopped", c.id, s.proc.as_ref().map(|p| p.pid).unwrap_or(0), plural(c.threads.len(), "thread")),
         StopKind::Watchpoint { addr: a } => format!("e{} watchpoint {a:#x}{in_t}{here}", c.id),
+        StopKind::Watch(w) => format!("e{} watchpoint w{} (hit {}){in_t}{here}: {}", c.id, w.wid, w.hit, crate::watch::headline(w)),
+        StopKind::WatchScope { wid, expr, func } => {
+            format!("e{} watchpoint w{wid} ({expr}) deleted{in_t}{here}: {func} returned, the frame holding it is gone", c.id)
+        }
         StopKind::Probe { xid, probe, hit, why, .. } => format!("e{} experiment x{xid} stopped at {probe} hit x{xid}.{hit} ({why}){in_t}{here}", c.id),
     }
 }
@@ -779,6 +822,11 @@ pub fn stop_report(s: &mut Session, t: Option<&Target>, notes: Vec<String>, out_
             }
         }
     }
+    if let StopKind::Watch(w) = &c.kind {
+        for l in crate::watch::report_lines(w) {
+            head.push_str(&format!("\n{l}"));
+        }
+    }
     let mut d = Doc::new("stop", head, hj).key("frames");
     match (&c.kind, c.tid) {
         (StopKind::Deadline { .. } | StopKind::Interrupted { .. } | StopKind::Attached, _) | (_, None) => {
@@ -815,7 +863,7 @@ pub fn stop_report(s: &mut Session, t: Option<&Target>, notes: Vec<String>, out_
             }
         }
     }
-    for n in notes {
+    for n in notes.into_iter().chain(std::mem::take(&mut s.pending_notes)) {
         d.note(format!("note: {n}"));
     }
     if let Some(from) = out_from {
@@ -846,7 +894,12 @@ fn next_hint(c: &crate::session::StopRecord) -> Option<String> {
     };
     match &c.kind {
         StopKind::Signal { info } => Some(format!("next: {look} | ldb disas | ldb continue (delivers {}; --signal none to discard)", signal_name(info.sig))),
-        StopKind::Breakpoint { .. } | StopKind::Watchpoint { .. } | StopKind::Probe { .. } => Some(format!("next: {look} | ldb continue | ldb finish")),
+        StopKind::Breakpoint { .. } | StopKind::Watchpoint { .. } | StopKind::Probe { .. } | StopKind::WatchScope { .. } => Some(format!("next: {look} | ldb continue | ldb finish")),
+        StopKind::Watch(w) => Some(format!("next: {look} | ldb continue (to the next {}) | ldb delete w{}", match w.access {
+            crate::watch::Access::Read => "read",
+            crate::watch::Access::Access => "read or change",
+            crate::watch::Access::Write => "change",
+        }, w.wid)),
         StopKind::Finish { .. } | StopKind::Until { .. } => Some(format!("next: {look} | ldb continue")),
         StopKind::Step { .. } => Some("next: ldb stepi [N] | ldb disas | ldb regs".to_string()),
         StopKind::Exited { .. } | StopKind::Killed { .. } => Some("next: ldb run (start again; breakpoints are kept) | ldb output".into()),

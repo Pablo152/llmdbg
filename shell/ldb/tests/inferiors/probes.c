@@ -8,6 +8,9 @@
  *   probes crash     30 calls, then a NULL write (SIGSEGV)
  *   probes slow      a call every millisecond, forever
  *   probes hot N     N calls as fast as it can (for overhead measurements)
+ *   probes reenter   3 calls of guard(), whose first call re-enters it by a tail call
+ *                    from guard_init, as glibc 2.44's free does on the first free of a
+ *                    thread (free -> jmp tcache_free_init -> jmp free): 4 entries
  */
 #include <pthread.h>
 #include <stdio.h>
@@ -36,6 +39,28 @@ __attribute__((noinline)) long score(struct rec *r, int weight) {
 __attribute__((noinline)) void from_a(struct rec *r) { score(r, 1); }
 __attribute__((noinline)) void from_b(struct rec *r) { score(r, 2); }
 __attribute__((noinline)) void from_c(struct rec *r) { from_b(r); }
+
+/* guard(p): ++*p, after a one-time set-up reached by a tail jump that jumps back to
+ * guard's entry. In assembly so that the jumps are the same whatever the compiler and
+ * optimisation; no DWARF, like libc's free. */
+long guard_calls;
+int guard_ready;
+void guard(long *p);
+__asm__(".text\n"
+        ".globl guard\n"
+        ".type guard, @function\n"
+        "guard:\n"
+        "  cmpl $0, guard_ready(%rip)\n"
+        "  je guard_init\n"
+        "  addq $1, guard_calls(%rip)\n"
+        "  addq $1, (%rdi)\n"
+        "  ret\n"
+        ".size guard, .-guard\n"
+        ".type guard_init, @function\n"
+        "guard_init:\n"
+        "  movl $1, guard_ready(%rip)\n"
+        "  jmp guard\n"
+        ".size guard_init, .-guard_init\n");
 
 static void *worker(void *arg) {
     int k = (int)(long)arg;
@@ -67,6 +92,11 @@ int main(int argc, char **argv) {
             struct rec r = {(int)i, i % 10, tags[i % 3], 0.0};
             from_a(&r);
         }
+    } else if (!strcmp(mode, "reenter")) {
+        long n = 0;
+        for (int i = 0; i < 3; i++)
+            guard(&n);
+        printf("guard %ld %ld\n", n, guard_calls);
     } else if (!strcmp(mode, "slow")) {
         for (int i = 0;; i++) {
             struct rec r = {i, i % 7, tags[i % 3], 0.0};

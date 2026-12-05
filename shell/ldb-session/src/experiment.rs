@@ -126,6 +126,11 @@ pub struct ProbeInfo {
     pub cond_error: Option<String>,
     pub cap_errors: Vec<Option<String>>,
     pub when_error: Option<String>,
+    /// Re-entries of the probed function by a tail call from a helper it had tail-jumped
+    /// to (`crate::reentry`): the same call, not counted as hits.
+    pub reentries: u64,
+    /// The helpers they came from.
+    pub reentered_from: Vec<String>,
 }
 
 impl ProbeInfo {
@@ -171,13 +176,22 @@ impl Done {
         let e = &self.engine;
         let p = e.stop_probe as usize;
         match e.reason {
-            R_AFTER => format!("stop after {} hits", self.spec.after),
-            R_AFTER_OF => format!("stop after {} hits of {}", self.spec.after_of.get(p).copied().unwrap_or(0), self.probe_name(p)),
+            R_AFTER => format!("stop after {}", counted(self.spec.after, "hit")),
+            R_AFTER_OF => format!("stop after {} of {}", counted(self.spec.after_of.get(p).copied().unwrap_or(0), "hit"), self.probe_name(p)),
             R_WHEN => format!("stop when {}", self.when_texts().get(e.stop_when as usize).cloned().unwrap_or_default()),
-            R_BUDGET => format!("the hit budget of {} hits (--max-hits)", e.plan.max_hits),
+            R_BUDGET => format!("the hit budget of {} (--max-hits)", counted(e.plan.max_hits, "hit")),
             R_LIMITS => "every probe reached its limit".to_string(),
             _ => self.ended.clone(),
         }
+    }
+}
+
+/// `1 hit`, `2 hits`: a count with its noun, singular for one.
+pub fn counted(n: u64, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
     }
 }
 
@@ -259,7 +273,8 @@ fn spec_error_text(kind: u8) -> &'static str {
     match kind {
         spec::E_NO_PROBES => "the experiment has no probe (write `probe <function|file:line|*address>`)",
         spec::E_TOO_LONG => "the experiment text is too long",
-        spec::E_UNKNOWN => "unknown statement (statements: probe, if/where, capture, backtrace, limit, stop)",
+        spec::E_UNKNOWN => "unknown statement (statements: probe, if/where, capture, set, backtrace, limit, stop)",
+        spec::E_TOO_MANY_SETS => "too many `set` actions for one probe (at most 4)",
         spec::E_NO_PROBE => "this statement belongs to a probe; write `probe <location>` before it",
         spec::E_TOO_MANY_PROBES => "too many probes (at most 8)",
         spec::E_TOO_MANY_CAPS => "too many captures for one probe (at most 6)",
@@ -326,6 +341,8 @@ struct SiteProbe {
     cond: Option<Result<Compiled, String>>,
     caps: Vec<Result<Compiled, String>>,
     whens: Vec<Option<Result<Compiled, String>>>,
+    /// `set` actions: the lvalue and the value.
+    sets: Vec<Result<(Compiled, Compiled), String>>,
 }
 
 /// A breakpoint address of one or more probes.
@@ -337,6 +354,9 @@ struct Site {
     scope: Option<SiteScope>,
     exprs: Vec<SiteProbe>,
     needs_cfa: bool,
+    /// The entry of the probed function when helpers it tail-jumps to can jump back to
+    /// it (`crate::reentry`): hits here are checked for re-entries.
+    reentry_of: Option<u64>,
 }
 
 /// The variable of the scope named `name` (the rule of `pexpr::Names::find`).
@@ -497,11 +517,24 @@ fn prepare_site(s: &Session, site: &mut Site, pc: u64, run: &Running) {
                 (at == NO_PROBE || at as usize == p).then(|| one(run.spec.when[k]))
             })
             .collect();
-        exprs.push(SiteProbe { probe: p, cond, caps, whens });
+        let sets: Vec<_> = (0..ps.nsets)
+            .map(|k| {
+                let t = span_text(text, ps.sets[k]);
+                let (l, rv) = crate::call::split_assign(&t).ok_or_else(|| format!("`set {t}` is not an assignment <lvalue> = <expr>"))?;
+                Ok((one_set(s, sc, pc, &l, &mut frame)?, one_set(s, sc, pc, &rv, &mut frame)?))
+            })
+            .collect();
+        exprs.push(SiteProbe { probe: p, cond, caps, whens, sets });
     }
     site.exprs = exprs;
     site.needs_cfa = frame;
     site.ready = true;
+}
+
+fn one_set(s: &Session, sc: Option<&SiteScope>, pc: u64, text: &str, frame: &mut bool) -> Result<Compiled, String> {
+    let c = compile_at(s, sc, pc, text)?;
+    *frame |= c.frame;
+    Ok(c)
 }
 
 // ---------------------------------------------------------------------------
@@ -750,10 +783,37 @@ struct Running {
     user_passes: u64,
     /// Sites on a debug register.
     hw_sites: usize,
+    /// The watchpoints of `watch` probes (probe, target id) and their sites (by probe and
+    /// the pc after each writing instruction).
+    watch_ids: Vec<(usize, ldb_target::BpId)>,
+    watch_sites: HashMap<(usize, u64), Site>,
+    /// Per probe, per `set`: (writes, failures, the first failure).
+    set_stats: Vec<Vec<(u64, u64, Option<String>)>>,
+    /// Jumps back into a probed function from a helper it tail-jumps to, by address
+    /// (breakpoints of their own, `crate::reentry`).
+    jumps_back: HashMap<u64, JumpBack>,
+    /// The latest entries of each watched function per thread: (entry, thread) to
+    /// (stack pointer at the entry, return address), the newest last.
+    entries: HashMap<(u64, u32), Vec<(u64, u64)>>,
+    /// A thread about to re-enter a function by a jump back: thread to (entry, stack
+    /// pointer, the helper).
+    pending: HashMap<u32, (u64, u64, String)>,
     notes: Vec<String>,
     last_progress: Instant,
     started: Instant,
 }
+
+/// A breakpoint on a jump back to a probed function's entry.
+struct JumpBack {
+    /// The function's entry (run-time address).
+    entry: u64,
+    /// The helper the jump is in.
+    from: String,
+    id: ldb_target::BpId,
+}
+
+/// Entries of a function kept per thread to recognise a re-entry.
+const KEEP_ENTRIES: usize = 8;
 
 /// How a run ended.
 enum End {
@@ -761,6 +821,49 @@ enum End {
     Probe { tid: Tid, addr: u64, probe: usize },
     /// Something else: the stop to record.
     Other { kind: StopKind, tid: Option<Tid> },
+}
+
+/// The watchpoints of `probe watch EXPR`: the expression evaluated at the current stop
+/// (frame 0 of its thread), or with globals only when the experiment started the program;
+/// returns the target's watchpoints and a description.
+fn watch_probe(s: &mut Session, t: &mut Target, expr: &str, launched: bool) -> Result<(Vec<ldb_target::BpId>, String), Failure> {
+    let tid = if launched { t.pid() } else { s.pick_thread(None)? };
+    if !launched {
+        s.bt(Some(t), tid, 2)?;
+    }
+    let fid = s.frame_id(tid, 0);
+    let ev = pexpr::evaluate_in_frame(s, t, tid, 0, &fid, expr).map_err(|f| {
+        let fix = if launched {
+            "the experiment starts the program, so `probe watch` can name only globals and fixed addresses; to watch a local or a heap object, stop where it exists first (ldb break <function>, ldb run), then run the experiment from there".to_string()
+        } else {
+            f.fix.clone().unwrap_or_else(|| "ldb print '<expr>' (the expression at this stop)".into())
+        };
+        Failure::new(&f.code, format!("probe watch {expr}: {}", f.message)).fix(fix)
+    })?;
+    let v = ev.value;
+    if !v.in_memory {
+        return Err(Failure::new("usage", format!("probe watch {expr}: not an object in memory")).fix("watch an lvalue: a variable, p->field, a[i], *(int *)0x4052a0"));
+    }
+    let size = v.cls.size;
+    let pieces = crate::watch::pieces(v.addr, size);
+    let free = crate::watch::SLOTS.saturating_sub(crate::watch::used_slots(t));
+    if size == 0 || pieces.len() > free {
+        return Err(Failure::new("unavailable", format!("probe watch {expr}: {size} bytes at {:#x} need {} debug registers; {free} are free", v.addr, pieces.len()))
+            .fix("watch a member or element of 8 bytes or less (ldb breaks lists the watchpoints in use)"));
+    }
+    let mut ids = Vec::new();
+    for (a, l) in pieces {
+        match t.insert_watchpoint(a, l, ldb_target::WatchKind::Write) {
+            Ok(id) => ids.push(id),
+            Err(e) => {
+                for id in ids {
+                    let _ = t.remove_breakpoint(id);
+                }
+                return Err(Failure::new("target", format!("probe watch {expr}: cannot set the debug registers: {e}")));
+            }
+        }
+    }
+    Ok((ids, format!("writes to {expr} ({size} bytes at {:#x})", v.addr)))
 }
 
 fn probe_bpspec(s: &mut Session, t: &Target, text: &str, p: &ProbeSpec) -> Result<BpSpec, Failure> {
@@ -790,7 +893,7 @@ fn place_probes(s: &mut Session, t: &mut Target, r: &mut Running) {
         exec::prune_inlined(b, Some(&mut *t));
     }
     for (p, b) in r.locs.iter_mut().enumerate() {
-        if r.engine.probes[p].disabled {
+        if r.engine.probes[p].disabled || r.spec.probes[p].kind == LOC_WATCH {
             continue;
         }
         let keep = exec::bp_function(b);
@@ -833,10 +936,13 @@ fn place_probes(s: &mut Session, t: &mut Target, r: &mut Running) {
                     }
                 }
             }
-            let site = r.sites.entry(a).or_insert_with(|| Site { probes: Vec::new(), keep: Vec::new(), ready: false, scope: None, exprs: Vec::new(), needs_cfa: false });
+            let site = r.sites.entry(a).or_insert_with(|| Site { probes: Vec::new(), keep: Vec::new(), ready: false, scope: None, exprs: Vec::new(), needs_cfa: false, reentry_of: None });
             if !site.probes.contains(&p) {
                 site.probes.push(p);
                 site.ready = false;
+            }
+            if keep.is_some() && !l.inlined && site.reentry_of.is_none() {
+                site.reentry_of = place_jump_backs(s, t, &mut r.jumps_back, &mut r.bp_addrs, a);
             }
         }
         let info = &mut r.probes[p];
@@ -863,6 +969,10 @@ fn place_probes(s: &mut Session, t: &mut Target, r: &mut Running) {
 
 /// Removes the breakpoints of probe `p`.
 fn remove_probe(t: &mut Target, r: &mut Running, p: usize) {
+    for (_, id) in r.watch_ids.iter().filter(|(q, _)| *q == p) {
+        let _ = t.remove_breakpoint(*id);
+    }
+    r.watch_ids.retain(|(q, _)| *q != p);
     if let Some(b) = r.locs.get_mut(p) {
         for l in b.locs.iter_mut() {
             if let Some(id) = l.target_id.take() {
@@ -875,6 +985,56 @@ fn remove_probe(t: &mut Target, r: &mut Running, p: usize) {
 fn remove_all(t: &mut Target, r: &mut Running) {
     for p in 0..r.locs.len() {
         remove_probe(t, r, p);
+    }
+    for (_, j) in r.jumps_back.drain() {
+        let _ = t.remove_breakpoint(j.id);
+    }
+}
+
+/// For a function probe at `a`: the jumps back to the function's entry from the helpers it
+/// tail-jumps to get a breakpoint each (`crate::reentry`). Returns the function's entry
+/// when there are any.
+fn place_jump_backs(s: &Session, t: &mut Target, jumps: &mut HashMap<u64, JumpBack>, bp_addrs: &mut Vec<u64>, a: u64) -> Option<u64> {
+    let l = s.modules.find(a)?;
+    let f = l.module.index.function_at(&l.module.elf, a.wrapping_sub(l.bias)).filter(|h| !h.data)?;
+    let entry = f.low.wrapping_add(l.bias);
+    let mut any = jumps.values().any(|j| j.entry == entry);
+    for j in crate::reentry::jumps_back(&l.module, f.low) {
+        let at = j.site.wrapping_add(l.bias);
+        if jumps.contains_key(&at) {
+            continue;
+        }
+        if let Ok(id) = t.insert_breakpoint(at) {
+            jumps.insert(at, JumpBack { entry, from: j.from, id });
+            if !bp_addrs.contains(&at) {
+                bp_addrs.push(at);
+            }
+            any = true;
+        }
+    }
+    any.then_some(entry)
+}
+
+/// A jump back to a probed function was reached: when the function's latest entries in
+/// this thread include one with this stack pointer and return address, the thread is
+/// back in that call, and its next probe hit there is a re-entry.
+fn on_jump_back(s: &mut Session, t: &mut Target, r: &mut Running, tid: Tid, addr: u64, regs: Option<UserRegs>) {
+    let Some(j) = r.jumps_back.get(&addr) else { return };
+    let user = match regs {
+        Some(x) => x,
+        None => match t.regs(tid) {
+            Ok(x) => x,
+            Err(_) => return,
+        },
+    };
+    let thread = s.threads.id(tid);
+    let ret = {
+        let mut mem = FastMem::new(t, &r.bp_addrs);
+        mem.read(user.rsp, 8).map(|b| u64::from_le_bytes(b[..8].try_into().unwrap()))
+    };
+    let Some(ret) = ret else { return };
+    if r.entries.get(&(j.entry, thread)).is_some_and(|v| v.contains(&(user.rsp, ret))) {
+        r.pending.insert(thread, (j.entry, user.rsp, j.from.clone()));
     }
 }
 
@@ -906,7 +1066,13 @@ fn call_path(s: &Session, regs: &UserRegs, depth: u8, mem: &mut dyn Mem, known: 
     if known.contains_key(&h) {
         return (h, None);
     }
-    let frames = display_frames(&s.modules, &u.frames, keep);
+    let mut frames = display_frames(&s.modules, &u.frames, keep);
+    // Frames below the outermost `main` (`__libc_start_call_main`, `_start`) are left out,
+    // the rule `bt` and the viewer's stop backtraces follow, so a call path and a stop's
+    // backtrace through the same calls start at the same frame.
+    if let Some(i) = frames.iter().rposition(|f| f.func.as_deref() == Some("main")) {
+        frames.truncate(i + 1);
+    }
     let mut out: Vec<PathFrame> = frames
         .iter()
         .map(|f| PathFrame { func: f.func.clone().unwrap_or_else(|| f.func_text.clone()), file: f.file.clone(), line: f.line, inlined: f.inlined, module: f.module.clone() })
@@ -936,17 +1102,50 @@ fn on_hit(s: &mut Session, t: &mut Target, r: &mut Running, tid: Tid, addr: u64,
 fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, tid: Tid, thread: u32, addr: u64, user: UserRegs) -> Result<Option<usize>, Failure> {
     let _ = tid;
     let bps = std::mem::take(&mut r.bp_addrs);
+    let mut writes: Vec<(u64, Vec<u8>)> = Vec::new();
     let res = {
         let mut mem = FastMem::new(t, &bps);
-        let cfa = if site.needs_cfa { unwind(&mut mem, &s.modules, &user, 2).frames.first().and_then(|f| f.cfa) } else { None };
+        let at_entry = site.reentry_of == Some(addr);
+        let cfa = if site.needs_cfa || site.reentry_of.is_some() && !at_entry { unwind(&mut mem, &s.modules, &user, 2).frames.first().and_then(|f| f.cfa) } else { None };
         let phys = PhysFrame { regs: regs_from_user(&user), strategy: ldb_unwind::Strategy::Context, pc_exact: true, cfa };
         let regs = HitRegs { user, phys };
+        // A re-entry of the probed function by a jump back from its helper is the same
+        // call: not a hit. Otherwise the entry is remembered for the jumps back to come.
+        let pending = r.pending.remove(&thread);
+        let mut reentry = None;
+        if let Some(entry) = site.reentry_of {
+            let sp = if at_entry { Some(user.rsp) } else { cfa.map(|c| c.wrapping_sub(8)) };
+            if let Some(sp) = sp {
+                match pending {
+                    Some((e, psp, from)) if e == entry && psp == sp => reentry = Some(from),
+                    _ => {
+                        if let Some(ret) = mem.read(sp, 8).map(|b| u64::from_le_bytes(b[..8].try_into().unwrap())) {
+                            let v = r.entries.entry((entry, thread)).or_default();
+                            v.retain(|x| *x != (sp, ret));
+                            v.push((sp, ret));
+                            if v.len() > KEEP_ENTRIES {
+                                v.remove(0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(from) = &reentry {
+            for &p in &site.probes {
+                let info = &mut r.probes[p];
+                info.reentries += 1;
+                if !info.reentered_from.contains(from) {
+                    info.reentered_from.push(from.clone());
+                }
+            }
+        }
         if let Some(sc) = site.scope.as_mut() {
             sc.fs.fc = FrameCtx { phys, lookup_pc: addr, cfa, bias: sc.fs.fc.bias };
         }
         let mut stop = None;
         let mut disable = Vec::new();
-        for sp in &site.exprs {
+        for sp in site.exprs.iter().filter(|_| reentry.is_none()) {
             let p = sp.probe;
             let before = r.engine.seq;
             let mut values: Vec<(String, bool)> = Vec::new();
@@ -1024,6 +1223,31 @@ fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, t
             if r.engine.seq > before {
                 let row = &r.engine.row;
                 r.details.insert(r.engine.seq, HitDetail { probe: p, thread, pc: addr, nth: row.nth, values, path: row.path });
+                // `set` actions, at recorded hits: written once the hit's reads are done.
+                for (k, st) in sp.sets.iter().enumerate() {
+                    let text = span_text(&r.text, r.spec.probes[p].sets[k.min(MAX_SETS - 1)]);
+                    let sc = site.scope.as_ref();
+                    let out = match st {
+                        Ok((lc, rc)) => match (evaluate(lc, sc, &regs, &mut mem), evaluate(rc, sc, &regs, &mut mem)) {
+                            (Ok(lv), Ok(rv)) if lv.in_memory => crate::call::assign_bytes(&lv, &rv, &text, &mut mem).map(|b| (lv.addr, b)),
+                            (Ok(_), Ok(_)) => Err("the left side is not an object in memory".to_string()),
+                            (Err(e), _) => Err(eval_error(&text, e, lc.home.cxx)),
+                            (_, Err(e)) => Err(eval_error(&text, e, rc.home.cxx)),
+                        },
+                        Err(m) => Err(m.clone()),
+                    };
+                    let stat = &mut r.set_stats[p][k];
+                    match out {
+                        Ok(w) => {
+                            writes.push(w);
+                            stat.0 += 1;
+                        }
+                        Err(m) => {
+                            stat.1 += 1;
+                            stat.2.get_or_insert(m);
+                        }
+                    }
+                }
             }
             if stop.is_some() {
                 break;
@@ -1032,6 +1256,11 @@ fn hit_site(s: &mut Session, t: &mut Target, r: &mut Running, site: &mut Site, t
         Ok::<_, Failure>((stop, disable))
     };
     r.bp_addrs = bps;
+    for (a, b) in writes {
+        if let Err(e) = t.write_memory(a, &b) {
+            r.notes.push(format!("a set action could not write {} bytes at {a:#x}: {e}", b.len()));
+        }
+    }
     let (stop, disable) = res?;
     for p in disable {
         remove_probe(t, r, p);
@@ -1060,6 +1289,15 @@ fn run(shared: &Shared, t: &mut Target, r: &mut Running, deadline: Instant) -> R
         match ev {
             StopEvent::Breakpoint { tid, addr, .. } => {
                 let mut s = shared.lock();
+                if r.jumps_back.contains_key(&addr) {
+                    on_jump_back(&mut s, t, r, tid, addr, regs);
+                    if !r.sites.contains_key(&addr) {
+                        if !s.bps_at(addr).is_empty() {
+                            r.user_passes += 1;
+                        }
+                        continue;
+                    }
+                }
                 if r.sites.contains_key(&addr) {
                     let stop = on_hit(&mut s, t, r, tid, addr, regs)?;
                     r.work += t0.elapsed();
@@ -1086,7 +1324,27 @@ fn run(shared: &Shared, t: &mut Target, r: &mut Running, deadline: Instant) -> R
                 engine::end(&mut r.engine, R_SIGNAL);
                 return Ok(End::Other { kind: StopKind::Signal { info }, tid: Some(tid) });
             }
-            StopEvent::Watchpoint { tid, addr, .. } => {
+            StopEvent::Watchpoint { tid, id, addr, pc } => {
+                let mut s = shared.lock();
+                if let Some(p) = r.watch_ids.iter().find(|(_, w)| *w == id).map(|(p, _)| *p) {
+                    let user = t.regs(tid).map_err(exec::target_failure)?;
+                    let thread = s.threads.id(tid);
+                    let mut site = r.watch_sites.remove(&(p, pc)).unwrap_or_else(|| Site { probes: vec![p], keep: Vec::new(), ready: false, scope: None, exprs: Vec::new(), needs_cfa: false, reentry_of: None });
+                    if !site.ready {
+                        prepare_site(&s, &mut site, pc, r);
+                    }
+                    let res = hit_site(&mut s, t, r, &mut site, tid, thread, pc, user);
+                    r.watch_sites.insert((p, pc), site);
+                    r.work += t0.elapsed();
+                    if let Some(p) = res? {
+                        return Ok(End::Probe { tid, addr: pc, probe: p });
+                    }
+                    continue;
+                }
+                if crate::watch::experiment_pass(&mut s, t, id) {
+                    r.user_passes += 1;
+                    continue;
+                }
                 engine::end(&mut r.engine, R_ERROR);
                 return Ok(End::Other { kind: StopKind::Watchpoint { addr }, tid: Some(tid) });
             }
@@ -1116,6 +1374,12 @@ fn run(shared: &Shared, t: &mut Target, r: &mut Running, deadline: Instant) -> R
                 r.sites.clear();
                 r.placed.clear();
                 r.bp_addrs.clear();
+                r.jumps_back.clear();
+                r.entries.clear();
+                r.pending.clear();
+                r.watch_ids.clear();
+                r.watch_sites.clear();
+                crate::watch::exec_happened(&mut s);
                 exec::sync_process(&mut s, t);
                 place_probes(&mut s, t, r);
                 r.notes.push(format!("the process exec'd {path}; probes were placed again"));
@@ -1196,8 +1460,36 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
     // The probes.
     let mut probes = Vec::new();
     let mut locs = Vec::new();
+    let mut watch_ids: Vec<(usize, ldb_target::BpId)> = Vec::new();
+    let mut watch_where: Vec<Option<String>> = vec![None; sp.n];
+    let undo = |t: &mut Target, ids: &[(usize, ldb_target::BpId)]| {
+        for (_, id) in ids {
+            let _ = t.remove_breakpoint(*id);
+        }
+    };
     for (p, ps) in sp.probes[..sp.n].iter().enumerate() {
-        let bs = probe_bpspec(&mut s, t, &text, ps)?;
+        if ps.kind == LOC_WATCH {
+            // Watched first: the debug registers go to watch probes before breakpoints.
+            match watch_probe(&mut s, t, &span_text(&text, ps.loc), launched) {
+                Ok((ids, w)) => {
+                    watch_ids.extend(ids.into_iter().map(|id| (p, id)));
+                    watch_where[p] = Some(w);
+                }
+                Err(f) => {
+                    undo(t, &watch_ids);
+                    if launched {
+                        if let Some(t) = tg.take() {
+                            let _ = t.kill();
+                        }
+                        exec::process_gone(&mut s);
+                    }
+                    return Err(f);
+                }
+            }
+        }
+    }
+    for (p, ps) in sp.probes[..sp.n].iter().enumerate() {
+        let bs = if ps.kind == LOC_WATCH { BpSpec::Addr(0) } else { probe_bpspec(&mut s, t, &text, ps)? };
         let name = (!spec::is_empty(ps.name)).then(|| span_text(&text, ps.name));
         let at = span_text(&text, ps.stmt).trim_start_matches("probe").trim().trim_start_matches("at ").to_string();
         let at = match &name {
@@ -1215,9 +1507,17 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
             cond_error: None,
             cap_errors: vec![None; ps.ncaps],
             when_error: None,
+            reentries: 0,
+            reentered_from: Vec::new(),
         });
+        if ps.kind == LOC_WATCH {
+            if let Some(info) = probes.last_mut() {
+                info.where_ = watch_where[p].clone();
+                info.locations = 1;
+            }
+        }
         let mut b = UserBp { id: 0, spec: bs.clone(), text: at, temporary: true, hits: 0, locs: Vec::new(), line_used: None, error: None };
-        if let BpSpec::Addr(x) = bs {
+        if let (BpSpec::Addr(x), false) = (bs, ps.kind == LOC_WATCH) {
             b.locs.push(BpLoc { module: None, link: x, addr: Some(x), target_id: None, inlined: false, desc: String::new() });
         }
         locs.push(b);
@@ -1239,6 +1539,12 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
         work: Duration::ZERO,
         user_passes: 0,
         hw_sites: 0,
+        watch_ids,
+        watch_sites: HashMap::new(),
+        set_stats: (0..sp.n).map(|p| vec![(0, 0, None); sp.probes[p].nsets]).collect(),
+        jumps_back: HashMap::new(),
+        entries: HashMap::new(),
+        pending: HashMap::new(),
         notes: Vec::new(),
         last_progress: Instant::now(),
         started: Instant::now(),
@@ -1255,6 +1561,7 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
     }
     if let Some(f) = refuse(&r) {
         remove_all(t, &mut r);
+        undo(t, &r.watch_ids);
         s.experiments.next -= 1;
         if launched {
             // Started for nothing: back to not started.
@@ -1335,7 +1642,22 @@ pub fn cmd_experiment(shared: &Shared, tg: &mut Option<Target>, a: &Args, deadli
     let mut all_notes = notes;
     all_notes.append(&mut r.notes);
     if r.user_passes > 0 {
-        all_notes.push(format!("breakpoints set with `ldb break` were passed {} times (they do not stop an experiment)", r.user_passes));
+        all_notes.push(format!("breakpoints and watchpoints set with `ldb break`/`ldb watch` were passed {} (they do not stop an experiment)", counted(r.user_passes, "time")));
+    }
+    let mut written = 0;
+    for (p, sets) in r.set_stats.iter().enumerate() {
+        for (k, (ok, bad, first)) in sets.iter().enumerate() {
+            let t = span_text(&r.text, r.spec.probes[p].sets[k]);
+            written += ok;
+            let mut n = format!("p{} set {t}: written at {ok} hit{} (the run after that is not the unmodified program's)", p + 1, if *ok == 1 { "" } else { "s" });
+            if *bad > 0 {
+                n.push_str(&format!(", failed at {bad} ({})", first.clone().unwrap_or_default()));
+            }
+            all_notes.push(n);
+        }
+    }
+    if written > 0 {
+        crate::call::mark_modified(&mut s, "set", format!("experiment x{}: {written} writes by set actions", r.id));
     }
     let done = Done {
         id: r.id,
@@ -1390,6 +1712,16 @@ fn refuse(r: &Running) -> Option<Failure> {
                     Failure::new("usage", format!("the condition of {} at {} cannot be evaluated: {m}\n  if {c}", info.label(), info.where_.clone().unwrap_or_else(|| info.at.clone())))
                         .fix(format!("ldb break {} then ldb run, and try it with ldb print (the names in scope: ldb locals, ldb args)", info.at)),
                 );
+            }
+        }
+        let sets_of = |st: &&Site| st.exprs.iter().find(|x| x.probe == p).map(|x| x.sets.iter().map(|c| c.as_ref().err().cloned()).collect::<Vec<_>>());
+        let all_sets: Vec<_> = sites.iter().filter_map(sets_of).collect();
+        for k in 0..r.spec.probes[p].nsets {
+            if !all_sets.is_empty() && all_sets.iter().all(|v| v.get(k).is_some_and(|e| e.is_some())) {
+                let m = all_sets[0].get(k).cloned().flatten().unwrap_or_default();
+                let t = span_text(&r.text, r.spec.probes[p].sets[k]);
+                return Some(Failure::new("usage", format!("`set {t}` of {} at {} cannot be compiled: {m}", info.label(), info.where_.clone().unwrap_or_else(|| info.at.clone())))
+                    .fix(format!("ldb break {} then ldb run, and try it with ldb set (or ldb print each side)", info.at)));
             }
         }
         for (k, cap) in info.caps.iter().enumerate() {
@@ -1588,9 +1920,16 @@ fn probe_item(d: &Done, p: usize) -> Item {
     if info.locations > 1 {
         t.push_str(&format!(" [{} locations]", info.locations));
     }
-    t.push_str(&format!(": {} hits", ps.hits));
+    t.push_str(&format!(": {}", counted(ps.hits, "hit")));
     if ps.recorded != ps.hits {
         t.push_str(&format!(", {} recorded", ps.recorded));
+    }
+    if info.reentries > 0 {
+        t.push_str(&format!(
+            " (and {} by a tail call from {}: the same call, not counted)",
+            if info.reentries == 1 { "1 re-entry".to_string() } else { format!("{} re-entries", info.reentries) },
+            info.reentered_from.join(", ")
+        ));
     }
     let mut j = Json::obj()
         .with("probe", info.id.as_str())
@@ -1600,6 +1939,10 @@ fn probe_item(d: &Done, p: usize) -> Item {
         .with("locations", info.locations)
         .with("hits", ps.hits)
         .with("recorded", ps.recorded);
+    if info.reentries > 0 {
+        j.set("reentries", info.reentries);
+        j.set("reentered_from", info.reentered_from.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
+    }
     if let Some(c) = &info.cond {
         t.push_str(&format!(" (if {c}: false {}", ps.cond_false));
         if ps.cond_errors > 0 {
@@ -1615,7 +1958,7 @@ fn probe_item(d: &Done, p: usize) -> Item {
         j.set("disabled_at", format!("x{}.{}", d.id, ps.disabled_at));
     }
     if ps.when_errors > 0 {
-        t.push_str(&format!("; stop condition failed {} times: {}", ps.when_errors, info.when_error.clone().unwrap_or_default()));
+        t.push_str(&format!("; stop condition failed {}: {}", counted(ps.when_errors, "time"), info.when_error.clone().unwrap_or_default()));
         j.set("stop_errors", ps.when_errors);
     }
     Item::new(t, j)
@@ -1745,10 +2088,10 @@ fn results_doc(s: &Session, d: &Done, stop: Option<Doc>) -> Doc {
     let e = &d.engine;
     let ended = if d.ended.is_empty() { d.reason_text() } else { d.ended.clone() };
     let mut head = format!(
-        "{x} experiment: {} probe{}, {} hits ({} recorded) in {:.2} s; ended: {ended}",
+        "{x} experiment: {} probe{}, {} ({} recorded) in {:.2} s; ended: {ended}",
         d.probes.len(),
         if d.probes.len() == 1 { "" } else { "s" },
-        e.hits,
+        counted(e.hits, "hit"),
         e.seq,
         d.seconds
     );
@@ -1833,7 +2176,7 @@ fn reason_code(r: u8) -> &'static str {
 fn summary_lines(d: &Done) -> Vec<String> {
     let mut out = Vec::new();
     let ended = if d.ended.is_empty() { d.reason_text() } else { d.ended.clone() };
-    out.push(format!("{} hits ({} recorded) in {:.2} s; ended: {ended}", d.engine.hits, d.engine.seq, d.seconds));
+    out.push(format!("{} ({} recorded) in {:.2} s; ended: {ended}", counted(d.engine.hits, "hit"), d.engine.seq, d.seconds));
     for p in 0..d.probes.len() {
         out.push(crate::journal::clip(&probe_item(d, p).text, 200));
         for k in 0..d.probes[p].caps.len() {

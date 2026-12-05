@@ -343,10 +343,31 @@ fn mutate_all(raw: bool, total: usize, seed: u64) -> Stats {
     let corpus = corpus(raw);
     let mut stats = Stats::default();
     let per = total / corpus.len();
-    for (i, (name, z, size)) in corpus.iter().enumerate() {
-        let r = if raw { rdec(z, *size) } else { zdec(z, *size) };
-        assert_eq!(r.map(|r| r.0.len()), Ok(*size), "{name} is not valid");
-        run(name, raw, z, *size, per, seed + i as u64, &mut stats);
+    // Each input has its own seed: the inputs run at once, one thread each (the same
+    // mutants as one after the other), and their statistics are added up.
+    let all: Vec<Stats> = std::thread::scope(|s| {
+        let hs: Vec<_> = corpus
+            .iter()
+            .enumerate()
+            .map(|(i, (name, z, size))| {
+                s.spawn(move || {
+                    let r = if raw { rdec(z, *size) } else { zdec(z, *size) };
+                    assert_eq!(r.map(|r| r.0.len()), Ok(*size), "{name} is not valid");
+                    let mut st = Stats::default();
+                    run(name, raw, z, *size, per, seed + i as u64, &mut st);
+                    st
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    for st in all {
+        stats.total += st.total;
+        stats.ok += st.ok;
+        stats.compared += st.compared;
+        for (k, v) in st.errors {
+            *stats.errors.entry(k).or_default() += v;
+        }
     }
     eprintln!("{} {stats:#?}", if raw { "raw" } else { "zlib" });
     stats
