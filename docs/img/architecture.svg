@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 584" width="1100" height="584" role="img" aria-labelledby="t d">
+<title id="t">llmdbg architecture</title>
+<desc id="d">The LLM agent runs the ldb client once per command; ldb talks to the ldbd daemon over a local socket. Inside ldbd, the unverified shell crates ldb-session, ldb-target and ldb-sys call the sixteen verified core crates and control the target process with ptrace. Each daemon publishes events one way on observe.sock to the ldb-viz hub, which serves a read-only browser view.</desc>
+<style>
+  .bg { fill: #0f141b; stroke: #2a3344; stroke-width: 1; }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #e6edf3; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace; }
+  .t { font-size: 15px; font-weight: 600; }
+  .n { font-size: 14px; font-weight: 700; }
+  .s { font-size: 12.5px; fill: #a3adbb; }
+  .lbl { font-size: 11.5px; fill: #a3adbb; }
+  .lbla { font-size: 11px; fill: #e9a23b; }
+  .lblr { font-size: 11.5px; fill: #ff8b82; }
+  .green { fill: #6fd49c; }
+  .amber { fill: #e9a23b; }
+  .agent { fill: #141b27; stroke: #6c8cd5; stroke-width: 1.4; }
+  .shell { fill: #161c26; stroke: #566173; stroke-width: 1.2; }
+  .daemon { fill: #11161e; stroke: #3a4454; stroke-width: 1.2; }
+  .core { fill: #0e1c16; stroke: #3fae7a; stroke-width: 1.5; }
+  .proven { fill: #18402c; stroke: #4cc28a; stroke-width: 1; }
+  .trans { fill: #0e1c16; stroke: #4c8a6b; stroke-width: 1; stroke-dasharray: 3 2; }
+  .chipp { font-size: 11.5px; fill: #e3fbef; }
+  .chipt { font-size: 11.5px; fill: #a8c9b7; }
+  .viz { fill: #171510; stroke: #e9a23b; stroke-width: 1.4; }
+  .zone { fill: none; stroke: #6b5a3a; stroke-width: 1; stroke-dasharray: 5 4; }
+  .ar { stroke: #a3adbb; stroke-width: 1.4; fill: none; }
+  .ara { stroke: #e9a23b; stroke-width: 1.6; fill: none; }
+  .ahd { fill: #a3adbb; }
+  .aha { fill: #e9a23b; }
+</style>
+<defs>
+  <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker>
+  <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="aha"/></marker>
+</defs>
+
+<rect class="bg" x="0.5" y="0.5" width="1099" height="583" rx="12"/>
+
+<!-- agent and client -->
+<rect class="agent" x="24" y="56" width="200" height="84" rx="4"/>
+<text class="t" x="40" y="84">LLM agent</text>
+<text class="s" x="40" y="106">Claude Code or any harness</text>
+<text class="s" x="40" y="124">with a shell tool</text>
+
+<line class="ar" x1="84" y1="140" x2="84" y2="194" marker-end="url(#m1)"/>
+<text class="lbl" x="92" y="171">runs</text>
+<line class="ar" x1="164" y1="196" x2="164" y2="142" marker-end="url(#m1)"/>
+<text class="lbl" x="172" y="164">answer</text>
+<text class="lbl" x="172" y="178">≤ budget</text>
+
+<rect class="shell" x="24" y="196" width="200" height="84" rx="4"/>
+<text x="40" y="224"><tspan class="mono n">ldb</tspan><tspan class="s" dx="8">client, stateless</tspan></text>
+<text class="s" x="40" y="246">sends one command, prints</text>
+<text class="s" x="40" y="264">the answer and exits</text>
+
+<line class="ar" x1="224" y1="208" x2="314" y2="208" marker-end="url(#m1)"/>
+<text class="lbl" x="232" y="200">local socket</text>
+
+<!-- target process -->
+<rect class="shell" x="24" y="386" width="200" height="80" rx="4"/>
+<text class="t" x="40" y="414">target process</text>
+<text class="s" x="40" y="436">Linux x86-64, all threads</text>
+<text class="s" x="40" y="454">stopped between commands</text>
+<line class="ar" x1="316" y1="426" x2="226" y2="426" marker-end="url(#m1)"/>
+<text class="lbl" x="238" y="418">ptrace</text>
+
+<!-- daemon -->
+<rect class="daemon" x="300" y="24" width="484" height="472" rx="6"/>
+<text x="316" y="52"><tspan class="mono n">ldbd</tspan><tspan class="s" dx="10">one daemon per session; it holds the state and the journal</tspan></text>
+
+<rect class="shell" x="316" y="72" width="220" height="148" rx="4"/>
+<text class="mono n" x="332" y="98">ldb-session</text>
+<text class="s" x="332" y="120">commands and answers under</text>
+<text class="s" x="332" y="138">a token budget, handles,</text>
+<text class="s" x="332" y="156">journal, symbol index,</text>
+<text class="s" x="332" y="174">unwinding, variables,</text>
+<text class="s" x="332" y="192">experiments, viewer events</text>
+
+<line class="ar" x1="426" y1="220" x2="426" y2="248" marker-end="url(#m1)"/>
+
+<rect class="shell" x="316" y="250" width="220" height="96" rx="4"/>
+<text class="mono n" x="332" y="276">ldb-target</text>
+<text class="s" x="332" y="298">ptrace backend on its own</text>
+<text class="s" x="332" y="316">tracer thread, all-stop;</text>
+<text class="s" x="332" y="334">breakpoints, stop events</text>
+
+<line class="ar" x1="426" y1="346" x2="426" y2="374" marker-end="url(#m1)"/>
+
+<rect class="shell" x="316" y="376" width="220" height="100" rx="4"/>
+<text class="mono n" x="332" y="402">ldb-sys</text>
+<text class="s" x="332" y="424">raw Linux system calls</text>
+<text class="s" x="332" y="442">(ptrace, wait, fork, exec);</text>
+<text class="s" x="332" y="460">the only unsafe code</text>
+
+<!-- calls into the core -->
+<line class="ar" x1="536" y1="146" x2="558" y2="146" marker-end="url(#m1)"/>
+<line class="ar" x1="536" y1="298" x2="558" y2="298" marker-end="url(#m1)"/>
+
+<!-- verified core -->
+<rect class="core" x="560" y="72" width="208" height="404" rx="5"/>
+<text class="t green" x="576" y="98">verified core</text>
+<text class="s" x="576" y="118">safe Rust, no I/O, no</text>
+<text class="s" x="576" y="134">dependencies; translated</text>
+<text class="s" x="576" y="150">to Lean 4 for the proofs</text>
+
+<g class="mono">
+<rect class="proven" x="572" y="166" width="88" height="28" rx="3"/><text class="mono chipp" x="616" y="184" text-anchor="middle">ldb-bytes</text>
+<rect class="proven" x="668" y="166" width="88" height="28" rx="3"/><text class="mono chipp" x="712" y="184" text-anchor="middle">ldb-elf</text>
+<rect class="proven" x="572" y="202" width="88" height="28" rx="3"/><text class="mono chipp" x="616" y="220" text-anchor="middle">ldb-inflate</text>
+<rect class="proven" x="668" y="202" width="88" height="28" rx="3"/><text class="mono chipp" x="712" y="220" text-anchor="middle">ldb-line</text>
+<rect class="proven" x="572" y="238" width="88" height="28" rx="3"/><text class="mono chipp" x="616" y="256" text-anchor="middle">ldb-dwarf</text>
+<rect class="proven" x="668" y="238" width="88" height="28" rx="3"/><text class="mono chipp" x="712" y="256" text-anchor="middle">ldb-cfi</text>
+<rect class="proven" x="572" y="274" width="88" height="28" rx="3"/><text class="mono chipp" x="616" y="292" text-anchor="middle">ldb-expr</text>
+<rect class="proven" x="668" y="274" width="88" height="28" rx="3"/><text class="mono chipp" x="712" y="292" text-anchor="middle">ldb-x86</text>
+<rect class="trans" x="572" y="314" width="88" height="28" rx="3"/><text class="mono chipt" x="616" y="332" text-anchor="middle">ldb-unwind</text>
+<rect class="trans" x="668" y="314" width="88" height="28" rx="3"/><text class="mono chipt" x="712" y="332" text-anchor="middle">ldb-symbols</text>
+<rect class="trans" x="572" y="350" width="88" height="28" rx="3"/><text class="mono chipt" x="616" y="368" text-anchor="middle">ldb-scope</text>
+<rect class="trans" x="668" y="350" width="88" height="28" rx="3"/><text class="mono chipt" x="712" y="368" text-anchor="middle">ldb-fmt</text>
+<rect class="trans" x="572" y="386" width="88" height="28" rx="3"/><text class="mono chipt" x="616" y="404" text-anchor="middle">ldb-cexpr</text>
+<rect class="trans" x="668" y="386" width="88" height="28" rx="3"/><text class="mono chipt" x="712" y="404" text-anchor="middle">ldb-cxx</text>
+<rect class="trans" x="572" y="422" width="88" height="28" rx="3"/><text class="mono chipt" x="616" y="440" text-anchor="middle">ldb-disasm</text>
+<rect class="trans" x="668" y="422" width="88" height="28" rx="3"/><text class="mono chipt" x="712" y="440" text-anchor="middle">ldb-probe</text>
+</g>
+
+<!-- read-only side -->
+<rect class="zone" x="878" y="36" width="206" height="408" rx="6"/>
+<text class="lbla" x="890" y="58">read-only side</text>
+
+<line class="ara" x1="784" y1="146" x2="888" y2="146" marker-end="url(#m2)"/>
+<text class="mono lbla" x="792" y="138">observe.sock</text>
+<text class="lbl" x="792" y="162">one way</text>
+
+<rect class="viz" x="890" y="72" width="180" height="160" rx="4"/>
+<text class="mono n" x="906" y="98">ldb-viz</text>
+<text class="s" x="906" y="120">one per user; it finds</text>
+<text class="s" x="906" y="138">sessions, folds their</text>
+<text class="s" x="906" y="156">events, keeps snapshots;</text>
+<text class="s" x="906" y="174">GET-only HTTP and</text>
+<text class="s" x="906" y="192">Server-Sent Events</text>
+<text class="s" x="906" y="210">on 127.0.0.1</text>
+
+<line class="ara" x1="980" y1="232" x2="980" y2="288" marker-end="url(#m2)"/>
+<text class="lbla" x="988" y="258">SSE</text>
+<text class="lbl" x="988" y="272">token</text>
+
+<rect class="viz" x="890" y="290" width="180" height="84" rx="4"/>
+<text class="t" x="906" y="318">browser</text>
+<text class="s" x="906" y="340">registers, code, stack,</text>
+<text class="s" x="906" y="358">the agent's commands</text>
+
+<text class="lblr" x="890" y="402">no route or socket sends a</text>
+<text class="lblr" x="890" y="418">command back to a daemon</text>
+
+<!-- legend -->
+<rect class="proven" x="24" y="520" width="30" height="16" rx="3"/>
+<text class="s" x="64" y="533">core crate, proven in Lean (L1 or above)</text>
+<rect class="trans" x="24" y="548" width="30" height="16" rx="3"/>
+<text class="s" x="64" y="561">core crate, translated to Lean; proofs not started</text>
+<rect class="shell" x="440" y="520" width="30" height="16" rx="3"/>
+<text class="s" x="480" y="533">shell crate or process, not verified</text>
+<rect class="viz" x="440" y="548" width="30" height="16" rx="3"/>
+<text class="s" x="480" y="561">live viewer: watches, never sends commands</text>
+<rect class="agent" x="780" y="520" width="30" height="16" rx="3"/>
+<text class="s" x="820" y="533">the only operator</text>
+</svg>

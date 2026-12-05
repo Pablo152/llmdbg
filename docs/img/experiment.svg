@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 336" width="1100" height="336" role="img" aria-labelledby="t d">
+<title id="t">An experiment replaces a break, continue, print chain</title>
+<desc id="d">Top: finding the bad row of docs/examples/dates.c with breakpoints takes one tool call per stop, about 60 calls for 30 orders. Bottom: one ldb experiment call; the daemon evaluates the probe at each of the 23 hits with all threads stopped and resumes, and ldb-probe aggregates the captures into one bounded answer.</desc>
+<style>
+  .bg { fill: #0f141b; stroke: #2a3344; stroke-width: 1; }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #e6edf3; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace; }
+  .t { font-size: 14px; font-weight: 600; }
+  .n { font-size: 13.5px; font-weight: 700; }
+  .s { font-size: 12.5px; fill: #a3adbb; }
+  .cmd { font-size: 11.5px; fill: #e9a23b; }
+  .life { stroke: #3a4454; stroke-width: 1.2; }
+  .lname { font-size: 12px; fill: #a3adbb; }
+  .ar { stroke: #a3adbb; stroke-width: 1.3; fill: none; }
+  .ara { stroke: #e9a23b; stroke-width: 1.6; fill: none; }
+  .tick { stroke: #6fd49c; stroke-width: 1.6; }
+  .ahd { fill: #a3adbb; }
+  .aha { fill: #e9a23b; }
+  .green { fill: #6fd49c; }
+  .core { fill: #0e1c16; stroke: #3fae7a; stroke-width: 1.4; }
+  .sep { stroke: #2a3344; stroke-width: 1; }
+</style>
+<defs>
+  <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker>
+  <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="aha"/></marker>
+</defs>
+
+<rect class="bg" x="0.5" y="0.5" width="1099" height="335" rx="12"/>
+
+<!-- lane 1: one tool call per stop -->
+<text class="t" x="24" y="34">break, continue, print: one tool call per stop</text>
+<text class="mono lname" x="24" y="64">agent</text>
+<text class="mono lname" x="24" y="124">ldbd</text>
+<line class="life" x1="84" y1="60" x2="1076" y2="60"/>
+<line class="life" x1="84" y1="120" x2="1076" y2="120"/>
+
+<g>
+<line class="ar" x1="100" y1="60" x2="112" y2="118" marker-end="url(#m1)"/><line class="ar" x1="118" y1="120" x2="130" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="144" y1="60" x2="156" y2="118" marker-end="url(#m1)"/><line class="ar" x1="162" y1="120" x2="174" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="188" y1="60" x2="200" y2="118" marker-end="url(#m1)"/><line class="ar" x1="206" y1="120" x2="218" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="232" y1="60" x2="244" y2="118" marker-end="url(#m1)"/><line class="ar" x1="250" y1="120" x2="262" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="276" y1="60" x2="288" y2="118" marker-end="url(#m1)"/><line class="ar" x1="294" y1="120" x2="306" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="320" y1="60" x2="332" y2="118" marker-end="url(#m1)"/><line class="ar" x1="338" y1="120" x2="350" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="364" y1="60" x2="376" y2="118" marker-end="url(#m1)"/><line class="ar" x1="382" y1="120" x2="394" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="408" y1="60" x2="420" y2="118" marker-end="url(#m1)"/><line class="ar" x1="426" y1="120" x2="438" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="452" y1="60" x2="464" y2="118" marker-end="url(#m1)"/><line class="ar" x1="470" y1="120" x2="482" y2="62" marker-end="url(#m1)"/>
+<line class="ar" x1="496" y1="60" x2="508" y2="118" marker-end="url(#m1)"/><line class="ar" x1="514" y1="120" x2="526" y2="62" marker-end="url(#m1)"/>
+</g>
+<text class="s" x="540" y="94">…</text>
+<text class="mono cmd" x="572" y="84">break dates.c:35 · run · print d · continue · print d · …</text>
+<text class="s" x="572" y="104">about 60 tool calls to reach the bad row of 30 (docs/examples/experiment.txt)</text>
+
+<line class="sep" x1="24" y1="156" x2="1076" y2="156"/>
+
+<!-- lane 2: one experiment -->
+<text class="t" x="24" y="186">one experiment: one tool call</text>
+<text class="mono lname" x="24" y="216">agent</text>
+<text class="mono lname" x="24" y="276">ldbd</text>
+<line class="life" x1="84" y1="212" x2="1076" y2="212"/>
+<line class="life" x1="84" y1="272" x2="1076" y2="272"/>
+
+<line class="ara" x1="100" y1="212" x2="128" y2="268" marker-end="url(#m2)"/>
+<text class="mono cmd" x="140" y="240">ldb experiment 'probe dates.c:35; capture s, d.month, d.day; stop when d.day &lt; 1 || …'</text>
+
+<g>
+<line class="tick" x1="150" y1="264" x2="150" y2="280"/><line class="tick" x1="166" y1="264" x2="166" y2="280"/><line class="tick" x1="182" y1="264" x2="182" y2="280"/><line class="tick" x1="198" y1="264" x2="198" y2="280"/>
+<line class="tick" x1="214" y1="264" x2="214" y2="280"/><line class="tick" x1="230" y1="264" x2="230" y2="280"/><line class="tick" x1="246" y1="264" x2="246" y2="280"/><line class="tick" x1="262" y1="264" x2="262" y2="280"/>
+<line class="tick" x1="278" y1="264" x2="278" y2="280"/><line class="tick" x1="294" y1="264" x2="294" y2="280"/><line class="tick" x1="310" y1="264" x2="310" y2="280"/><line class="tick" x1="326" y1="264" x2="326" y2="280"/>
+<line class="tick" x1="342" y1="264" x2="342" y2="280"/><line class="tick" x1="358" y1="264" x2="358" y2="280"/><line class="tick" x1="374" y1="264" x2="374" y2="280"/><line class="tick" x1="390" y1="264" x2="390" y2="280"/>
+<line class="tick" x1="406" y1="264" x2="406" y2="280"/><line class="tick" x1="422" y1="264" x2="422" y2="280"/><line class="tick" x1="438" y1="264" x2="438" y2="280"/><line class="tick" x1="454" y1="264" x2="454" y2="280"/>
+<line class="tick" x1="470" y1="264" x2="470" y2="280"/><line class="tick" x1="486" y1="264" x2="486" y2="280"/><line class="tick" x1="502" y1="264" x2="502" y2="280"/>
+</g>
+<text class="s" x="150" y="302">23 probe hits in 0.03 s; at each, with every thread stopped, the daemon</text>
+<text class="s" x="150" y="320">checks the stop condition, evaluates the captures and resumes the program</text>
+
+<rect class="core" x="600" y="250" width="232" height="44" rx="4"/>
+<text x="614" y="270"><tspan class="mono n green">ldb-probe</tspan><tspan class="s" dx="8">(verified core)</tspan></text>
+<text class="s" x="614" y="286">bounded aggregation of the hits</text>
+
+<line class="ara" x1="860" y1="272" x2="888" y2="216" marker-end="url(#m2)"/>
+<text class="s" x="900" y="240">one answer under the</text>
+<text class="s" x="900" y="256">budget: top values, counts,</text>
+<text class="s" x="900" y="272">min, median, max, outliers,</text>
+<text class="s" x="900" y="288">first and last 8 rows; the</text>
+<text class="s" x="900" y="304">program stays at the hit</text>
+</svg>

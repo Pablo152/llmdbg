@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 556" width="1100" height="556" role="img" aria-labelledby="t d">
+<title id="t">llmdbg verification pipeline</title>
+<desc id="d">The sixteen Rust core crates are translated together: Charon merges them into one LLBC crate, Aeneas turns it into one Lean file, and scripts/split_generated.py cuts that file into one Lean module per crate. Hand-written proofs import those modules, axiom checks reject any non-standard axiom, and lake build checks everything. scripts/check.sh runs these seven stages and prints check: OK only when all pass.</desc>
+<style>
+  .bg { fill: #0f141b; stroke: #2a3344; stroke-width: 1; }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #e6edf3; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace; }
+  .t { font-size: 15px; font-weight: 600; }
+  .n { font-size: 14px; font-weight: 700; }
+  .n13 { font-size: 13px; font-weight: 700; }
+  .s { font-size: 12.5px; fill: #a3adbb; }
+  .sm { font-size: 11.5px; fill: #a3adbb; }
+  .lbl { font-size: 11.5px; fill: #a3adbb; }
+  .note { font-size: 11.5px; fill: #8b95a5; font-style: italic; }
+  .blue { fill: #8fb8ff; }
+  .green { fill: #6fd49c; }
+  .rust { fill: #0e1c16; stroke: #3fae7a; stroke-width: 1.5; }
+  .tool { fill: #161c26; stroke: #566173; stroke-width: 1.2; }
+  .lean { fill: #141a2a; stroke: #6c8cd5; stroke-width: 1.4; }
+  .lvl { fill: #1d2a44; stroke: #6c8cd5; stroke-width: 1; }
+  .lvlt { font-size: 11.5px; font-weight: 700; fill: #cfe0ff; }
+  .badge { fill: #1d2a44; stroke: #8fb8ff; stroke-width: 1.2; }
+  .badget { font-size: 11px; font-weight: 700; fill: #cfe0ff; }
+  .ar { stroke: #a3adbb; stroke-width: 1.4; fill: none; }
+  .ahd { fill: #a3adbb; }
+  .rule { stroke: #2a3344; stroke-width: 1; }
+</style>
+<defs>
+  <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker>
+</defs>
+
+<rect class="bg" x="0.5" y="0.5" width="1099" height="555" rx="12"/>
+
+<text x="24" y="38"><tspan class="mono n blue">scripts/check.sh</tspan><tspan class="s" dx="10">the gate: seven stages, numbered below; it prints</tspan><tspan class="mono s" dx="5">check: OK</tspan><tspan class="s" dx="5">only when all of them pass</tspan></text>
+
+<!-- row 1: translation -->
+<rect class="rust" x="24" y="60" width="188" height="140" rx="5"/>
+<text class="t green" x="40" y="88">Rust core crates</text>
+<text class="mono sm" x="40" y="110">core/*: 16 crates</text>
+<text class="s" x="40" y="132">safe Rust, no I/O,</text>
+<text class="s" x="40" y="150">no dependencies;</text>
+<text class="s" x="40" y="168">all listed in core/GATED</text>
+
+<line class="ar" x1="212" y1="130" x2="238" y2="130" marker-end="url(#m1)"/>
+
+<rect class="tool" x="240" y="60" width="188" height="140" rx="5"/>
+<text class="t" x="256" y="88">Charon</text>
+<text class="mono lbl" x="256" y="110">--preset=aeneas</text>
+<text class="mono lbl" x="256" y="126">--merge-crates</text>
+<text class="s" x="256" y="148">one run over all core</text>
+<text class="s" x="256" y="166">crates gives one LLBC</text>
+<text x="256" y="184"><tspan class="s">crate,</tspan><tspan class="mono s" dx="4">ldb_core</tspan></text>
+
+<line class="ar" x1="428" y1="130" x2="454" y2="130" marker-end="url(#m1)"/>
+
+<rect class="tool" x="456" y="60" width="188" height="140" rx="5"/>
+<text class="t" x="472" y="88">Aeneas</text>
+<text class="mono lbl" x="472" y="110">-backend lean</text>
+<text class="s" x="472" y="132">one Lean file of pure</text>
+<text class="s" x="472" y="150">definitions; pinned</text>
+<text class="s" x="472" y="168">commit, at most 8 CPUs</text>
+
+<line class="ar" x1="644" y1="130" x2="670" y2="130" marker-end="url(#m1)"/>
+
+<rect class="tool" x="672" y="60" width="188" height="140" rx="5"/>
+<text class="mono n13" x="688" y="88">split_generated.py</text>
+<text class="s" x="688" y="110">cuts that file into one</text>
+<text class="s" x="688" y="128">Lean module per crate,</text>
+<text class="s" x="688" y="146">each importing only the</text>
+<text class="s" x="688" y="164">modules of the crates</text>
+<text class="s" x="688" y="182">it uses</text>
+
+<line class="ar" x1="860" y1="130" x2="886" y2="130" marker-end="url(#m1)"/>
+
+<rect class="lean" x="888" y="60" width="188" height="140" rx="5"/>
+<text class="mono n13" x="904" y="88">proofs/Generated/</text>
+<text class="s" x="904" y="110">17 modules: LdbBytes,</text>
+<text class="s" x="904" y="128">…, LdbProbe, and Std</text>
+<text class="s" x="904" y="146">for library items;</text>
+<text class="s" x="904" y="164">must equal the</text>
+<text class="s" x="904" y="182">committed copy</text>
+
+<!-- stage badges, row 1 -->
+<circle class="badge" cx="200" cy="60" r="10"/><text class="badget" x="200" y="64" text-anchor="middle">1</text>
+<circle class="badge" cx="416" cy="60" r="10"/><text class="badget" x="416" y="64" text-anchor="middle">3</text>
+<circle class="badge" cx="632" cy="60" r="10"/><text class="badget" x="632" y="64" text-anchor="middle">3</text>
+<circle class="badge" cx="824" cy="60" r="10"/><text class="badget" x="824" y="64" text-anchor="middle">2</text>
+<circle class="badge" cx="848" cy="60" r="10"/><text class="badget" x="848" y="64" text-anchor="middle">3</text>
+<circle class="badge" cx="1064" cy="60" r="10"/><text class="badget" x="1064" y="64" text-anchor="middle">4</text>
+
+<text class="note" x="240" y="224">Aeneas and the split are skipped while their inputs and the committed Lean match the hashes in LdbCore.cache</text>
+
+<!-- row 2: proofs -->
+<line class="ar" x1="982" y1="200" x2="982" y2="246" marker-end="url(#m1)"/>
+
+<rect class="lean" x="240" y="248" width="836" height="160" rx="5"/>
+<text class="mono n" x="256" y="276">proofs/Proofs/</text>
+<text class="s" x="256" y="298">hand-written Lean proofs about the generated definitions; each proof module imports only the modules of the crates it is about</text>
+
+<rect class="lvl" x="256" y="316" width="30" height="20" rx="3"/><text class="lvlt" x="271" y="330" text-anchor="middle">L1</text>
+<text class="s" x="298" y="331">total on every input: no panic, no out-of-bounds access, no overflow, terminates</text>
+<text class="mono sm green" x="820" y="331">8 of 16 crates</text>
+<rect class="lvl" x="256" y="346" width="30" height="20" rx="3"/><text class="lvlt" x="271" y="360" text-anchor="middle">L2</text>
+<text class="s" x="298" y="361">stated invariants and round trips hold</text>
+<text class="mono sm green" x="820" y="361">LEB128 round trip</text>
+<rect class="lvl" x="256" y="376" width="30" height="20" rx="3"/><text class="lvlt" x="271" y="390" text-anchor="middle">L3</text>
+<text class="s" x="298" y="391">matches a Lean specification of the behaviour</text>
+<text class="mono sm green" x="820" y="391">part of ldb-expr's evaluator</text>
+<line class="rule" x1="804" y1="316" x2="804" y2="396"/>
+
+<circle class="badge" cx="1040" cy="248" r="10"/><text class="badget" x="1040" y="252" text-anchor="middle">5</text>
+<circle class="badge" cx="1064" cy="248" r="10"/><text class="badget" x="1064" y="252" text-anchor="middle">7</text>
+
+<!-- row 3: axiom checks and lake build -->
+<line class="ar" x1="866" y1="408" x2="866" y2="436" marker-end="url(#m1)"/>
+
+<rect class="lean" x="656" y="438" width="420" height="94" rx="5"/>
+<text class="mono n" x="672" y="466">proofs/AxiomCheck/</text>
+<text class="s" x="672" y="488">per crate: the build fails if a theorem depends on an</text>
+<text class="s" x="672" y="506">axiom other than propext, Classical.choice, Quot.sound</text>
+
+<line class="ar" x1="656" y1="485" x2="634" y2="485" marker-end="url(#m1)"/>
+
+<rect class="lean" x="240" y="438" width="392" height="94" rx="5"/>
+<text class="mono n" x="256" y="466">lake build</text>
+<text class="s" x="256" y="488">the generated modules, the proofs and the</text>
+<text class="s" x="256" y="506">axiom checks, from explicit root files</text>
+<circle class="badge" cx="620" cy="438" r="10"/><text class="badget" x="620" y="442" text-anchor="middle">6</text>
+
+<!-- stage list -->
+<g>
+<circle class="badge" cx="34" cy="262" r="10"/><text class="badget" x="34" y="266" text-anchor="middle">1</text>
+<text class="mono sm" x="52" y="266">cargo test --workspace</text>
+<circle class="badge" cx="34" cy="292" r="10"/><text class="badget" x="34" y="296" text-anchor="middle">2</text>
+<text class="s" x="52" y="296">tests of the splitter</text>
+<circle class="badge" cx="34" cy="322" r="10"/><text class="badget" x="34" y="326" text-anchor="middle">3</text>
+<text class="s" x="52" y="326">translate; any error,</text>
+<text class="s" x="52" y="342">axiom or sorry fails</text>
+<circle class="badge" cx="34" cy="368" r="10"/><text class="badget" x="34" y="372" text-anchor="middle">4</text>
+<text class="s" x="52" y="372">fresh Lean must equal</text>
+<text class="s" x="52" y="388">the committed Lean</text>
+<circle class="badge" cx="34" cy="414" r="10"/><text class="badget" x="34" y="418" text-anchor="middle">5</text>
+<text class="s" x="52" y="418">every proof file is</text>
+<text class="s" x="52" y="434">built and axiom-checked</text>
+<circle class="badge" cx="34" cy="460" r="10"/><text class="badget" x="34" y="464" text-anchor="middle">6</text>
+<text class="s" x="52" y="464">lake build</text>
+<circle class="badge" cx="34" cy="490" r="10"/><text class="badget" x="34" y="494" text-anchor="middle">7</text>
+<text class="s" x="52" y="494">no sorry, admit,</text>
+<text class="s" x="52" y="510">hand-written axiom</text>
+<text class="s" x="52" y="526">or native_decide</text>
+</g>
+</svg>
